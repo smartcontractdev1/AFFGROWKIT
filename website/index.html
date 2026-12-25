@@ -3,85 +3,153 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AffGrowKit — the workspace for affiliate marketers</title>
-  <meta name="description" content="AffGrowKit is a desktop app for affiliate marketers: connect your Google Ads account, launch and manage Search campaigns, and see the real profit of every campaign without spreadsheets.">
+  <meta name="description" content="A Windows workspace for solo affiliate marketers. Manage Google Ads Search campaigns, record commissions, and see profit or loss with your data stored on your computer.">
+  <title>AffGrowKit — See the profit behind your campaigns</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="site">
+  <a class="skip" href="#main">Skip to content</a>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="svg-defs">
+    <defs>
+      <symbol id="mark" viewBox="0 0 32 32"><rect x="2" y="19" width="7" height="11" rx="2" fill="currentColor"/><rect x="12" y="11" width="7" height="19" rx="2" fill="currentColor"/><path d="M22 2h8v26a2 2 0 0 1-2 2h-5a1 1 0 0 1-1-1V2Z" fill="currentColor"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+      <symbol id="chart" viewBox="0 0 24 24"><path d="M4 4v16h17M8 15l4-5 4 2 5-7"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></symbol>
+      <symbol id="launch" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM9 12h6m-3-3v6"/></symbol>
+      <symbol id="sliders" viewBox="0 0 24 24"><path d="M6 3v5m0 4v9M12 3v10m0 4v4M18 3v3m0 4v11M3 8h6m0 5h6m0-7h6"/></symbol>
+      <symbol id="wallet" viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h12v4M4 7h16v14H4zM20 12h-6v5h6"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM8 12l3 3 5-6"/></symbol>
+      <symbol id="computer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    </defs>
+  </svg>
+  <header class="site-header">
     <div class="wrap">
-      <a class="brand" href="/">Aff<span>Grow</span>Kit</a>
-      <nav>
+      <a class="brand" href="/" aria-label="AffGrowKit home"><svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>AffGrowKit</a>
+      <nav aria-label="Main navigation">
         <a href="#features">Features</a>
-        <a href="#google-ads">Google Ads access</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/terms">Terms</a>
+        <a href="#google-ads">How it works</a>
+        <a href="#privacy">Your data</a>
+        <a href="#faq">FAQ</a>
+        <a class="button nav-cta" href="mailto:support@affgrowkit.com?subject=AffGrowKit%20beta%20access">Request beta access</a>
       </nav>
     </div>
   </header>
-
-  <main>
-    <div class="wrap hero">
-      <h1>Know which campaigns really make money.</h1>
-      <p class="lead">AffGrowKit is a desktop workspace for affiliate marketers. Connect your own Google Ads account, launch Search campaigns for your affiliate projects, record your commissions, and see the real profit or loss of every campaign — no spreadsheets.</p>
-      <a class="btn" href="mailto:support@affgrowkit.com?subject=AffGrowKit%20beta%20access">Request beta access</a>
-      <p class="note">AffGrowKit is in private beta for Windows.</p>
-    </div>
-
-    <section class="soft" id="features">
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
       <div class="wrap">
-        <h2>What AffGrowKit does</h2>
-        <div class="grid">
-          <div class="card">
-            <h3>Projects in one place</h3>
-            <p>Keep every affiliate program you promote — offer, commission, notes — linked to the campaigns that run it.</p>
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span> Private beta for Windows</p>
+          <h1 id="hero-title">Your campaigns spend.<br><span>Know what they earn.</span></h1>
+          <p class="lead">Bring Google Ads campaigns and affiliate commissions into one desktop workspace. See the profit behind every campaign, without piecing together spreadsheets.</p>
+          <div class="hero-actions">
+            <a class="button" href="mailto:support@affgrowkit.com?subject=AffGrowKit%20beta%20access">Request beta access <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a class="button secondary" href="#features">Explore the workspace</a>
           </div>
-          <div class="card">
-            <h3>Campaign performance</h3>
-            <p>See spend, clicks, impressions and average CPC of your Google Ads campaigns for the last 30 days, refreshed when you open the app.</p>
+          <p class="hero-note">Built for solo affiliate marketers. Your campaign data stays on your computer.</p>
+        </div>
+        <div class="preview-scene" aria-label="Illustrative AffGrowKit desktop app preview">
+          <div class="app-window">
+            <div class="app-titlebar"><span>AffGrowKit / My workspace</span><span class="window-controls" aria-hidden="true"><i></i><i></i><span>×</span></span></div>
+            <div class="app-layout">
+              <div class="app-sidebar" aria-hidden="true">
+                <div class="app-logo"><svg width="21" height="21"><use href="#mark"/></svg>AffGrowKit</div>
+                <div class="app-menu">
+                  <span class="selected"><svg class="icon"><use href="#chart"/></svg>Campaigns</span>
+                  <span><svg class="icon"><use href="#grid"/></svg>Projects</span>
+                  <span><svg class="icon"><use href="#search"/></svg>Keyword lookup</span>
+                  <span><svg class="icon"><use href="#wallet"/></svg>Commissions</span>
+                </div>
+                <div class="app-local">Your workspace.<br>Stored on this PC.</div>
+              </div>
+              <div class="app-content">
+                <div class="app-heading"><div><h2>Campaigns</h2><p>Your performance, connected to your earnings.</p></div><span class="preview-label">Illustrative preview</span></div>
+                <div class="stats">
+                  <div class="stat"><p>Google Ads cost</p><strong>$692.00</strong><small>Last 30 days</small></div>
+                  <div class="stat"><p>Recorded commissions</p><strong>$1,180.00</strong><small>2 of 3 campaigns</small></div>
+                  <div class="stat"><p>Total profit / loss</p><strong>-</strong><small>1 commission missing</small></div>
+                </div>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Example campaigns, scroll horizontally for all columns">
+                  <table>
+                    <caption>Example data · Last 30 days</caption>
+                    <thead><tr><th scope="col">Campaign</th><th scope="col">Status</th><th scope="col">Cost</th><th scope="col">Clicks</th><th scope="col">Avg CPC</th><th scope="col">Commission</th><th scope="col">Profit / loss</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">Workspace tools</th><td><span class="badge active">Enabled</span></td><td>$320.00</td><td>400</td><td>$0.80</td><td>$960.00</td><td class="profit">+$640.00</td></tr>
+                      <tr><th scope="row">Learning platform</th><td><span class="badge active">Enabled</span></td><td>$280.00</td><td>350</td><td>$0.80</td><td>$220.00</td><td class="loss">−$60.00</td></tr>
+                      <tr><th scope="row">Hosting essentials</th><td><span class="badge paused">Paused</span></td><td>$92.00</td><td>100</td><td>$0.92</td><td>-</td><td>-</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="app-footnote"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg>New campaigns start paused. Missing commissions stay “-”, never zero.</p>
+              </div>
+            </div>
           </div>
-          <div class="card">
-            <h3>Keyword CPC lookup</h3>
-            <p>Check search volume and bid ranges for keywords in a target country before you launch.</p>
-          </div>
-          <div class="card">
-            <h3>Launch Search campaigns</h3>
-            <p>Create a Search campaign from a project — budget, keywords, one responsive search ad, target country. New campaigns are always created paused; you decide when to turn them on.</p>
-          </div>
-          <div class="card">
-            <h3>Control spend</h3>
-            <p>Enable or pause campaigns and change daily budgets from the app. An end date keeps campaigns from running unattended.</p>
-          </div>
-          <div class="card">
-            <h3>Real profit per campaign</h3>
-            <p>Enter commissions by hand or import a CSV. AffGrowKit shows profit or loss for each campaign. Missing data is shown as “-”, never as zero.</p>
-          </div>
+        </div>
+        <div class="trust-strip">
+          <span><svg class="icon" aria-hidden="true"><use href="#computer"/></svg>Windows desktop app</span>
+          <span><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>Local campaign data</span>
+          <span><svg class="icon" aria-hidden="true"><use href="#check"/></svg>You control every launch</span>
         </div>
       </div>
     </section>
 
-    <section id="google-ads">
+    <section class="section wrap pain" aria-labelledby="pain-title">
+      <div><p class="eyebrow">Beyond clicks and conversions</p><h2 id="pain-title">Ad spend is only<br>half the picture.</h2><p>Your ad account knows what you spent. Your affiliate reports know what you earned. A spreadsheet usually sits in between.</p><p>AffGrowKit connects campaign costs with the commissions you record, so you can see which campaigns are paying their way.</p></div>
+      <div class="ledger"><p class="ledger-title">One campaign. The whole picture.</p><div class="ledger-row"><span>Recorded commission</span><strong>$960.00</strong></div><div class="ledger-row"><span>− Campaign cost</span><strong>$320.00</strong></div><div class="ledger-row ledger-total"><span>= Campaign profit</span><strong>+$640.00</strong></div><small>Illustrative example · Commission − cost</small></div>
+    </section>
+
+    <section class="section soft-section" id="features" aria-labelledby="features-title">
       <div class="wrap">
-        <h2>How the Google Ads connection works</h2>
-        <ol class="steps">
-          <li>In the app, click <strong>Connect Google Ads</strong>. Your browser opens Google’s sign-in and consent page.</li>
-          <li>You choose your Google account and approve access. AffGrowKit asks only for the Google Ads scope (<code>https://www.googleapis.com/auth/adwords</code>).</li>
-          <li>Back in the app, you pick which Google Ads account to work with.</li>
-          <li>AffGrowKit uses this access only for the features above, and only when you use them: reading campaign reports, looking up keyword metrics, creating campaigns you set up, and changing status, budget or end date of your campaigns.</li>
-          <li>Click <strong>Disconnect</strong> at any time to revoke access. You can also remove it from your Google Account at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
-        </ol>
-        <p>Your campaign data and your access token are stored on your own computer. Our server only relays your requests to the Google Ads API and does not store your Google Ads data. Details are in our <a href="/privacy">Privacy Policy</a>.</p>
+        <div class="section-head"><p class="eyebrow">A focused workspace</p><h2 id="features-title">From first keyword<br>to campaign profit.</h2><p>The essentials for managing your own affiliate campaigns, together in one Windows app.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#grid"/></svg></span><h3>Give every project a home</h3><p>Keep affiliate programs and notes in local projects, linked to the campaigns that promote them.</p></article>
+          <article class="feature-card"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg></span><h3>See campaign performance</h3><p>Review last-30-day cost, clicks, impressions and average CPC. Sync on app open or refresh when you need to.</p></article>
+          <article class="feature-card"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#search"/></svg></span><h3>Research before you launch</h3><p>Look up Keyword Planner search volume and low/high bid ranges for keywords in your target country.</p></article>
+          <article class="feature-card"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#launch"/></svg></span><h3>Launch on your terms</h3><p>Create a Search campaign from a project: daily budget, keywords, one responsive search ad and country. Always created paused.</p></article>
+          <article class="feature-card"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#sliders"/></svg></span><h3>Keep spend under control</h3><p>Enable or pause campaigns and change daily budgets. A safety end date is set N days ahead and extended on each sync, so forgotten campaigns stop spending.</p></article>
+          <article class="feature-card"><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="#wallet"/></svg></span><h3>Know your profit or loss</h3><p>Enter commissions manually or import a CSV. See commission minus cost per campaign. Missing commission? You see “-”, never a made-up zero.</p></article>
+        </div>
+        <p class="feature-note">Sign in with your AffGrowKit email and password. Export all your local data or delete your account from the app.</p>
       </div>
     </section>
-  </main>
 
-  <footer class="site">
-    <div class="wrap">
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
-      <a href="mailto:support@affgrowkit.com">support@affgrowkit.com</a>
-      <p>AffGrowKit is operated by T.Q.N., an individual based in Vietnam. Google Ads is a trademark of Google LLC. AffGrowKit is not affiliated with or endorsed by Google.</p>
-    </div>
-  </footer>
+    <section class="section wrap connection" id="google-ads" aria-labelledby="connection-title">
+      <div class="section-head"><p class="eyebrow">Your account. Your permission.</p><h2 id="connection-title">How the Google Ads connection works</h2><p>Connect your own account through Google’s consent screen. Choose the account you manage, including a child account under a manager (MCC).</p><p>Your campaign data and your access token are stored on your own computer. Our server only relays your requests to the Google Ads API and does not store your Google Ads data. Details are in our <a href="/privacy">Privacy Policy</a>.</p></div>
+      <ol class="steps">
+        <li>In the app, click <strong>Connect Google Ads</strong>. Your browser opens Google’s sign-in and consent page.</li>
+        <li>You choose your Google account and approve access. AffGrowKit asks only for the Google Ads scope (<code>https://www.googleapis.com/auth/adwords</code>).</li>
+        <li>Back in the app, you pick which Google Ads account to work with.</li>
+        <li>AffGrowKit uses this access only for the features above, and only when you use them: reading campaign reports, looking up keyword metrics, creating campaigns you set up, and changing status, budget or end date of your campaigns.</li>
+        <li>Click <strong>Disconnect</strong> at any time to revoke access. You can also remove it from your Google Account at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+      </ol>
+    </section>
+
+    <section class="wrap privacy-panel" id="privacy" aria-labelledby="privacy-title">
+      <div><p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>Private by design</p><h2 id="privacy-title">Your data stays<br>on your computer.</h2><p>Your projects, campaign data and commissions belong in your workspace. They live in a local database on your Windows PC.</p><a href="/privacy">Read our Privacy Policy →</a></div>
+      <div class="privacy-points">
+        <div><h3><svg class="icon" aria-hidden="true"><use href="#computer"/></svg>Protected by Windows</h3><p>Your Google token is stored on your PC, encrypted with Windows data protection tied to your user account.</p></div>
+        <div><h3><svg class="icon" aria-hidden="true"><use href="#shield"/></svg>A gateway, not a data warehouse</h3><p>Google Ads calls go through our gateway. It uses your token for each request without saving it or your Ads data. A new OAuth token is held in memory for at most 5 minutes until the app claims it.</p></div>
+        <div><h3><svg class="icon" aria-hidden="true"><use href="#check"/></svg>Clear choices, always</h3><p>Disconnect to revoke Google access, export local data, or delete your account. Google data is never sold, used for advertising or used to train AI.</p></div>
+      </div>
+    </section>
+
+    <section class="section wrap faq-layout" id="faq" aria-labelledby="faq-title">
+      <div class="section-head"><p class="eyebrow">A few things to know</p><h2 id="faq-title">Before you get started.</h2><p>Have another question?<br><a href="mailto:support@affgrowkit.com">support@affgrowkit.com</a></p></div>
+      <div>
+        <details><summary>Is AffGrowKit only for Windows?</summary><p>Yes. The private beta is a Windows desktop app designed for solo affiliate marketers.</p></details>
+        <details><summary>Is it free during the beta?</summary><p>Yes, the private beta is free. AffGrowKit is being built as a paid desktop app. Request beta access by email to learn about availability.</p></details>
+        <details><summary>What Google data do you access?</summary><p>With your consent, the app accesses your manageable Google Ads accounts, campaign settings and performance metrics, and keyword planning data. It uses this access for the features described above. Read the <a href="/privacy">Privacy Policy</a> for the full details.</p></details>
+        <details><summary>Can I disconnect my Google account?</summary><p>Yes. Click Disconnect in the app to revoke access, or remove AffGrowKit at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p></details>
+        <details><summary>Will a new campaign start spending immediately?</summary><p>No. Every new campaign is created paused. You decide when to enable it and set its daily budget. The safety end date is extended on each sync.</p></details>
+      </div>
+    </section>
+
+    <section class="wrap final-cta" aria-labelledby="cta-title"><p class="eyebrow">A clearer view of your campaigns</p><h2 id="cta-title">Make room for the whole picture.</h2><p>Campaigns, commissions and profit.<br>One workspace on your Windows PC.</p><a class="button" href="mailto:support@affgrowkit.com?subject=AffGrowKit%20beta%20access">Request beta access <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a><p class="note">AffGrowKit is in private beta for Windows.</p></section>
+    <div class="section-end" aria-hidden="true"></div>
+  </main>
+  <footer class="site"><div class="wrap"><div class="footer-top"><a class="brand" href="/"><svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>AffGrowKit</a><div class="footer-links"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="mailto:support@affgrowkit.com">support@affgrowkit.com</a></div></div><p>AffGrowKit is operated by T.Q.N., an individual based in Vietnam.</p><p>Google Ads is a trademark of Google LLC. AffGrowKit is not affiliated with or endorsed by Google.</p></div></footer>
 </body>
 </html>
