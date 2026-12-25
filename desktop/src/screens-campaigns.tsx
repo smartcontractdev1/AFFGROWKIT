@@ -2,14 +2,6 @@ import { useState, type FormEvent } from "react";
 import type { Campaign, ScreenProps } from "./types";
 import { Badge, Confirm, DailyChart, Empty, Field, Icon, Stat } from "./ui";
 import { integer, money, dateLabel, recordedTotal } from "./format";
-function total(
-  campaigns: Campaign[],
-  key: "cost_micros" | "commission_micros" | "profit_micros",
-) {
-  return !campaigns.length || campaigns.some((c) => c[key] == null)
-    ? null
-    : campaigns.reduce((n, c) => n + c[key]!, 0);
-}
 export function Campaigns({
   s,
   run,
@@ -22,6 +14,16 @@ export function Campaigns({
   const rows = s.campaigns.filter((c) =>
     c.name.toLowerCase().includes(query.toLowerCase()),
   );
+  const costs = s.campaigns.filter((c) => c.cost_micros !== null);
+  const commissions = s.campaigns.filter((c) => c.commission_micros !== null);
+  const profits = s.campaigns.filter(
+    (c) => c.cost_micros !== null && c.commission_micros !== null,
+  );
+  const costTotal = recordedTotal(costs.map((c) => c.cost_micros));
+  const commissionTotal = recordedTotal(
+    commissions.map((c) => c.commission_micros),
+  );
+  const profitTotal = recordedTotal(profits.map((c) => c.profit_micros));
   return (
     <>
       <div className="page-heading">
@@ -83,26 +85,19 @@ export function Campaigns({
           <div className="stats">
             <Stat
               label="Campaign cost"
-              value={money(total(s.campaigns, "cost_micros"), currency)}
-              note={`${s.period_start || ""} — ${s.period_end || ""}`}
+              value={money(costTotal, currency)}
+              note={`${costs.length} of ${s.campaigns.length} campaigns with cost data`}
             />
             <Stat
               label="Recorded commissions"
-              value={money(
-                recordedTotal(s.campaigns.map((c) => c.commission_micros)),
-                currency,
-              )}
-              note={`${s.campaigns.filter((c) => c.commission_micros != null).length} of ${s.campaigns.length} campaigns recorded`}
+              value={money(commissionTotal, currency)}
+              note={`${commissions.length} of ${s.campaigns.length} campaigns with commission data`}
             />
             <Stat
               label="Profit / loss"
-              value={money(total(s.campaigns, "profit_micros"), currency)}
-              tone={
-                (total(s.campaigns, "profit_micros") ?? 0) >= 0
-                  ? "profit"
-                  : "loss"
-              }
-              note="Missing cost or commission stays -"
+              value={`${profitTotal !== null && profitTotal > 0 ? "+" : ""}${money(profitTotal, currency)}`}
+              tone={(profitTotal ?? 0) >= 0 ? "profit" : "loss"}
+              note={`${profits.length} of ${s.campaigns.length} campaigns have both cost and commission`}
             />
           </div>
           <div className="panel table-panel">

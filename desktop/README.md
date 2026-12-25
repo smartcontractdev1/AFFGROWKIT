@@ -33,7 +33,7 @@ Default gateway: `https://api.affgrowkit.com`. Change it in Settings or the sign
 
 - Connect opens a blank browser tab; polling returns pending, then done. No Google account or HTTP service is involved.
 - Account picker includes an MCC, its USD client, and an independent EUR account. Select the client rather than the manager.
-- First sync seeds example projects and two commissions. The third campaign has missing Google metrics and commission. New campaign creation returns PAUSED and sets a safety end date.
+- First sync seeds example projects and two commissions. The third campaign is PAUSED with zero cost, clicks and impressions; average CPC is unavailable because there are no clicks, and its commission is missing. New campaign creation returns PAUSED and sets a safety end date.
 - The top scenario selector supports normal, offline, quota exceeded (60 seconds), revoked Google access, OAuth denied/expired, Google errors and a locked app account. Return to normal before continuing. Revocation removes the stored Google credential, so reconnect after resetting the scenario. Restart resets error scenarios; local projects/commissions/campaign settings remain available.
 - Mock campaigns are rehydrated from the local workspace on restart, including creations, status, budget and end date. Example metrics are regenerated deterministically. This is a development simulator, not an authentication service.
 
@@ -43,7 +43,7 @@ Sign in/register → browser Google connection → manager/client picker → cam
 
 Projects and notes are local. Commissions support manual entries (including recorded zero and negative refunds), CSV file/paste, column mapping, a 50-row preview and explicit import confirmation. Imports are transactional and additive; duplicates are not silently removed. CSV headers are required; dates are YYYY-MM-DD; decimals have at most 6 places, no currency symbols/thousands separators; maximum 5 MB / 10,000 rows per import. All commissions use the selected account currency, with no conversion in v1.
 
-Money is stored as integer micros. A missing commission or missing Google cost produces null profit, displayed as `-`; a recorded zero is a real value. Profit is commission minus cost for the report's date range. The **Recorded commissions** card sums known entries and labels how many campaigns have entries; total cost/profit remain `-` when incomplete. Cached reports retain their actual period and last-sync label when offline.
+Money is stored as integer micros. A missing commission or missing Google cost produces null per-campaign profit, displayed as `-`; a recorded zero is a real value. Profit is commission minus cost for the report's date range. All three dashboard cards sum only known values and state the number of campaigns covered. Profit coverage includes only campaigns with both cost and commission. A total is `-` only when none of the campaigns has that value; per-row unknowns remain `-`. Cached reports retain their actual period and last-sync label when offline.
 
 Brake days default to 3 (1–90). Only braked ENABLED campaigns renew on a successful sync, using the account's time zone, and only when the new date would move later. Enabling a braked paused campaign renews its end date before enabling. New app-created campaigns always start braked and PAUSED. Turning a brake off stops renewals and does not remove an existing end date. API status/budget operations are explicit; disconnect/delete do not pause campaigns automatically.
 

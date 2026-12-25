@@ -154,16 +154,16 @@ impl MockGateway {
                     .map(|n| Daily {
                         date: (Utc::now().date_naive() - Duration::days(n)).to_string(),
                         cost_micros: if i == 2 {
-                            None
+                            Some(0)
                         } else {
                             Some((8 + i as i64) * 1_000_000 + (n % 7) * 250_000)
                         },
                         clicks: if i == 2 {
-                            None
+                            Some(0)
                         } else {
                             Some(10 + i as i64 + n % 5)
                         },
-                        impressions: Some(220 + i as i64 * 40),
+                        impressions: Some(if i == 2 { 0 } else { 220 + i as i64 * 40 }),
                     })
                     .collect();
                 Campaign {
@@ -522,7 +522,7 @@ mod tests {
         }
     }
     #[test]
-    fn mock_reports_keep_nulls_and_support_mcc_children() {
+    fn mock_reports_have_consistent_paused_data_and_support_mcc_children() {
         let mut g = MockGateway::new();
         let a = g
             .request(
@@ -543,7 +543,17 @@ mod tests {
                 Some("g"),
             )
             .unwrap();
-        assert!(r["campaigns"][2]["cost_micros"].is_null());
+        let paused = &r["campaigns"][2];
+        assert_eq!(paused["status"], "PAUSED");
+        for metric in ["cost_micros", "clicks", "impressions"] {
+            assert_eq!(paused[metric], 0);
+            assert!(paused["daily"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|day| day[metric] == 0));
+        }
+        assert!(paused["avg_cpc_micros"].is_null());
         assert_eq!(r["campaigns"][0]["daily"].as_array().unwrap().len(), 30);
     }
 }
