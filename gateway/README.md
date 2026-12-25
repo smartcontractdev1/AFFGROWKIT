@@ -69,14 +69,14 @@ Operation costs counted against the daily quota:
 | `list_accounts` | 1 |
 | `campaign_report` | 1 |
 | `keyword_metrics` | 3 |
-| `create_search_campaign` | 9 |
+| `create_search_campaign` | 8 + keyword count |
 | `set_campaign_status` | 1 |
 | `set_daily_budget` | 2 |
 | `set_end_date` | 1 |
 
 `list_accounts` is one unit even when a manager account has many children, so one click cannot empty the daily cap. Audit rows store only `user_id`, `command`, `customer_id`, `created_at`, `ok`, `error_code` (plus the row id). A task inside the process deletes audit rows older than 90 days about once a day, and also once at startup.
 
-`create_search_campaign` always sends campaign status `PAUSED`, channel `SEARCH`, Google Search on, Search Partners off, Display off. A body that asks for another status is rejected before any Google call. Keyword Planner zeros are returned as `null`. A campaign metric Google actually returns as 0 stays 0. Average CPC is `null` when clicks are 0 or cost is missing.
+`create_search_campaign` always sends campaign status `PAUSED`. The ad group, campaign criteria, keywords, and responsive search ad are `ENABLED`, so enabling the campaign later can serve. Bidding is Maximize Clicks (`target_spend`). When `max_cpc_micros` is set it becomes `cpc_bid_ceiling_micros`; otherwise there is no ceiling and no ad-group bid. Budget, campaign, criteria, ad group, keywords, and the ad go in one `GoogleAdsService.mutate` with temporary resource names, so a failure creates nothing. The quota cost is 8 plus one per keyword: two lookups, then one mutate operation each for the budget, campaign, location, language, ad group, ad, and each keyword. A body that asks for another status is rejected before any Google call. Keyword Planner zeros are returned as `null`. A campaign metric Google actually returns as 0 stays 0. Average CPC is `null` when clicks are 0 or cost is missing.
 
 ## Google Cloud (owner creates this)
 

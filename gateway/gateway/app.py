@@ -297,7 +297,7 @@ def create_app(
                 _audit(database, user.id, command, parsed.get("customer_id"), app.state.now(), False, "invalid_request")
                 raise invalid_request("X-Google-Refresh-Token is required.")
             try:
-                enforce_quota(database, user, settings, command, app.state.now())
+                enforce_quota(database, user, settings, command, app.state.now(), parsed)
             except ApiError as exc:
                 _audit(database, user.id, command, parsed.get("customer_id"), app.state.now(), False, exc.code)
                 raise

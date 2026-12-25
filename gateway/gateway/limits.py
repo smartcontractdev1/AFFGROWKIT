@@ -10,21 +10,24 @@ from gateway.config import Settings
 from gateway.db import QuotaEvent, RateHit, User
 from gateway.errors import forbidden_locked, quota_exceeded
 
-# Google RPCs each command always performs. list_accounts is billed as one
-# command; fan-out inside that call stays inside the one unit so a manager
-# with many children cannot blow the daily cap in a single click.
+# Google operations each command performs. list_accounts is one unit even
+# when a manager has many children, so one click cannot empty the daily cap.
+# create_search_campaign is 2 lookups plus one atomic mutate: budget, campaign,
+# country, language, ad group, ad, and one operation per keyword.
 COMMAND_OPERATIONS = {
     "list_accounts": 1,
     "campaign_report": 1,
     "keyword_metrics": 3,
-    "create_search_campaign": 9,
     "set_campaign_status": 1,
     "set_daily_budget": 2,
     "set_end_date": 1,
 }
 
 
-def operation_cost(command: str) -> int:
+def operation_cost(command: str, body: dict | None = None) -> int:
+    if command == "create_search_campaign":
+        keywords = (body or {}).get("keywords") or []
+        return 8 + len(keywords)
     try:
         return COMMAND_OPERATIONS[command]
     except KeyError:
@@ -61,10 +64,17 @@ def _seconds_until_minute_slot(oldest: datetime, now: datetime) -> int:
     return max(1, int((oldest + timedelta(seconds=60) - now).total_seconds()))
 
 
-def enforce_quota(db: Session, user: User, settings: Settings, command: str, now: datetime) -> int:
+def enforce_quota(
+    db: Session,
+    user: User,
+    settings: Settings,
+    command: str,
+    now: datetime,
+    body: dict | None = None,
+) -> int:
     if user.locked:
         raise forbidden_locked()
-    cost = operation_cost(command)
+    cost = operation_cost(command, body)
     limit = limit_for(user, settings)
     used = used_today(db, user.id, now)
     if used + cost > limit:

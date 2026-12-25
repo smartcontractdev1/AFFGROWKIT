@@ -5,6 +5,31 @@ from tests.conftest import auth, register
 from tests.fakes import GoogleFailure, RefreshError, dig
 
 
+def _one_atomic_mutate(calls) -> list:
+    batches = [payload for kind, payload in calls if kind == "mutate"]
+    assert len(batches) == 1
+    partial = {
+        "mutate_campaigns",
+        "mutate_campaign_budgets",
+        "mutate_ad_groups",
+        "mutate_campaign_criteria",
+        "mutate_ad_group_criteria",
+        "mutate_ad_group_ads",
+    }
+    assert partial.isdisjoint(kind for kind, _ in calls)
+    return batches[0]
+
+
+def _only(operations, field: str):
+    matched = [op for op in operations if field in op._values]
+    assert len(matched) == 1
+    return matched[0]
+
+
+def _many(operations, field: str) -> list:
+    return [op for op in operations if field in op._values]
+
+
 def _headers(token: str, refresh: str = "refresh-SHOULD-NOT-LOG-9f3a") -> dict[str, str]:
     return {**auth(token), "X-Google-Refresh-Token": refresh}
 
@@ -171,10 +196,15 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
     assert created.json() == {"campaign_id": "55", "ad_group_id": "77", "status": "PAUSED"}
     fresh = world.google.calls[before:]
     assert [kind for kind, _ in fresh].count("search") == 2
-    campaign_op = [payload for kind, payload in fresh if kind == "mutate_campaigns"][0][0]
-    campaign = dig(campaign_op, "create")
+    operations = _one_atomic_mutate(fresh)
+    budget = dig(_only(operations, "campaign_budget_operation"), "campaign_budget_operation", "create")
+    assert "campaignBudgets/-1" in dig(budget, "resource_name")
+    campaign = dig(_only(operations, "campaign_operation"), "campaign_operation", "create")
+    assert "campaigns/-2" in dig(campaign, "resource_name")
     assert dig(campaign, "status").name == "PAUSED"
     assert dig(campaign, "advertising_channel_type").name == "SEARCH"
+    assert dig(campaign, "target_spend", "cpc_bid_ceiling_micros") == 800000
+    assert "manual_cpc" not in campaign._values
     network = dig(campaign, "network_settings")
     assert dig(network, "target_google_search") is True
     assert dig(network, "target_search_network") is False
@@ -182,17 +212,26 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
     assert dig(network, "target_partner_search_network") is False
     assert dig(campaign, "end_date") == "2026-12-31"
     assert dig(campaign, "contains_eu_political_advertising").name == "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"
-    ad_group_op = [payload for kind, payload in fresh if kind == "mutate_ad_groups"][0][0]
-    assert dig(ad_group_op, "create", "status").name == "PAUSED"
-    assert dig(ad_group_op, "create", "cpc_bid_micros") == 800000
-    assert dig(ad_group_op, "create", "type_").name == "SEARCH_STANDARD"
-    keyword_ops = [payload for kind, payload in fresh if kind == "mutate_ad_group_criteria"][0]
-    assert dig(keyword_ops[0], "create", "keyword", "match_type").name == "EXACT"
-    assert dig(keyword_ops[1], "create", "keyword", "match_type").name == "PHRASE"
-    ad_op = [payload for kind, payload in fresh if kind == "mutate_ad_group_ads"][0][0]
-    assert dig(ad_op, "create", "status").name == "PAUSED"
-    assert dig(ad_op, "create", "ad", "final_urls") == ["https://shop.example/winter"]
-    headlines = dig(ad_op, "create", "ad", "responsive_search_ad", "headlines")
+    for criterion in _many(operations, "campaign_criterion_operation"):
+        created_criterion = dig(criterion, "campaign_criterion_operation", "create")
+        assert dig(created_criterion, "status").name == "ENABLED"
+        assert "campaigns/-2" in dig(created_criterion, "campaign")
+    ad_group = dig(_only(operations, "ad_group_operation"), "ad_group_operation", "create")
+    assert "adGroups/-3" in dig(ad_group, "resource_name")
+    assert dig(ad_group, "status").name == "ENABLED"
+    assert "cpc_bid_micros" not in ad_group._values
+    assert dig(ad_group, "type_").name == "SEARCH_STANDARD"
+    keyword_ops = _many(operations, "ad_group_criterion_operation")
+    first_keyword = dig(keyword_ops[0], "ad_group_criterion_operation", "create")
+    second_keyword = dig(keyword_ops[1], "ad_group_criterion_operation", "create")
+    assert dig(first_keyword, "status").name == "ENABLED"
+    assert dig(first_keyword, "keyword", "match_type").name == "EXACT"
+    assert dig(second_keyword, "status").name == "ENABLED"
+    assert dig(second_keyword, "keyword", "match_type").name == "PHRASE"
+    ad_op = dig(_only(operations, "ad_group_ad_operation"), "ad_group_ad_operation", "create")
+    assert dig(ad_op, "status").name == "ENABLED"
+    assert dig(ad_op, "ad", "final_urls") == ["https://shop.example/winter"]
+    headlines = dig(ad_op, "ad", "responsive_search_ad", "headlines")
     assert [dig(item, "text") for item in headlines] == [
         "Warm winter shoes",
         "Free shipping",
@@ -227,7 +266,42 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
         json={"customer_id": "1234567890", "campaign_id": "55", "end_date": "2027-01-15"},
     )
     assert end.json() == {"campaign_id": "55", "end_date": "2027-01-15"}
-    assert operation_cost("create_search_campaign") == 9
+    assert operation_cost("create_search_campaign", _campaign_body()) == 10
+
+
+def test_create_uses_target_spend_without_ceiling(world):
+    token = register(world)["session_token"]
+    _seed_planner(world)
+    body = _campaign_body()
+    del body["max_cpc_micros"]
+    created = world.client.post("/v1/ads/create_search_campaign", headers=_headers(token), json=body)
+    assert created.status_code == 200, created.text
+    operations = _one_atomic_mutate(world.google.calls)
+    campaign = dig(_only(operations, "campaign_operation"), "campaign_operation", "create")
+    assert "target_spend" in campaign._values
+    assert "cpc_bid_ceiling_micros" not in dig(campaign, "target_spend")._values
+    assert "manual_cpc" not in campaign._values
+    ad_group = dig(_only(operations, "ad_group_operation"), "ad_group_operation", "create")
+    assert "cpc_bid_micros" not in ad_group._values
+    assert operation_cost("create_search_campaign", body) == 10
+
+
+def test_create_mutate_failure_creates_nothing(world):
+    token = register(world)["session_token"]
+    _seed_planner(world)
+    world.google.mutate_error = GoogleFailure("POLICY_FINDING")
+    before = len(world.google.calls)
+    failed = world.client.post(
+        "/v1/ads/create_search_campaign", headers=_headers(token), json=_campaign_body()
+    )
+    assert failed.status_code == 502
+    assert failed.json()["error"]["code"] == "google_error"
+    assert "shoes" not in failed.text
+    fresh = world.google.calls[before:]
+    kinds = [kind for kind, _ in fresh]
+    assert kinds.count("search") == 2
+    assert kinds.count("mutate") == 1
+    assert not any(kind.startswith("mutate_") for kind in kinds)
 
 
 def test_create_rejects_any_status_other_than_paused(world):

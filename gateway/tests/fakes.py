@@ -114,6 +114,39 @@ class FakeService:
     def campaign_path(self, customer_id: str, campaign_id: str) -> str:
         return f"customers/{customer_id}/campaigns/{campaign_id}"
 
+    def campaign_budget_path(self, customer_id: str, budget_id: str) -> str:
+        return f"customers/{customer_id}/campaignBudgets/{budget_id}"
+
+    def ad_group_path(self, customer_id: str, ad_group_id: str) -> str:
+        return f"customers/{customer_id}/adGroups/{ad_group_id}"
+
+    def mutate(self, customer_id: str | None = None, mutate_operations=None, **_kwargs):
+        self.client.record("mutate", mutate_operations or [])
+        if self.client.mutate_error is not None:
+            raise self.client.mutate_error
+        responses = []
+        for operation in mutate_operations or []:
+            fields = operation._values
+            if "campaign_operation" in fields:
+                responses.append(
+                    SimpleNamespace(
+                        campaign_result=SimpleNamespace(
+                            resource_name=f"customers/{customer_id}/campaigns/55"
+                        )
+                    )
+                )
+            elif "ad_group_operation" in fields:
+                responses.append(
+                    SimpleNamespace(
+                        ad_group_result=SimpleNamespace(
+                            resource_name=f"customers/{customer_id}/adGroups/77"
+                        )
+                    )
+                )
+            else:
+                responses.append(SimpleNamespace())
+        return SimpleNamespace(mutate_operation_responses=responses)
+
 
 class FakeGoogle:
     def __init__(self) -> None:
@@ -127,6 +160,7 @@ class FakeGoogle:
         self.language_rows: list = []
         self.budget_rows: list = []
         self.keyword_results: list = []
+        self.mutate_error: Exception | None = None
 
     def record(self, kind: str, payload: object) -> None:
         self.calls.append((kind, payload))

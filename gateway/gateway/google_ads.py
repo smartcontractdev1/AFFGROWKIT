@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from gateway.errors import invalid_request
+from gateway.errors import google_error, invalid_request
 
 _NO_END = "2037-12-30"
 _PLANNER_EMPTY = {None, 0}
@@ -267,87 +267,101 @@ def _set_presence(client, campaign) -> None:
         )
 
 
+def _maximize_clicks(campaign, max_cpc_micros: int | None) -> None:
+    """Maximize Clicks. A ceiling is optional. An empty target_spend still selects the strategy."""
+    if max_cpc_micros:
+        campaign.target_spend.cpc_bid_ceiling_micros = int(max_cpc_micros)
+        return
+    target = campaign.target_spend
+    pb = getattr(target, "_pb", None)
+    if pb is not None and hasattr(pb, "SetInParent"):
+        pb.SetInParent()
+
+
+def _resource_name(result, field: str) -> str | None:
+    message = getattr(result, field, None)
+    name = getattr(message, "resource_name", None)
+    if isinstance(name, str) and name:
+        return name
+    return None
+
+
 def create_search_campaign(client, customer_id: str, body: dict) -> dict:
+    """One GoogleAdsService.mutate. Temporary resource names make the batch atomic."""
     geo = _geo_id(client, customer_id, body["country_code"])
     language_id = _language_id(client, customer_id, body["language"])
 
     budget_service = client.get_service("CampaignBudgetService")
-    budget_op = client.get_type("CampaignBudgetOperation")
-    budget = budget_op.create
+    campaign_service = client.get_service("CampaignService")
+    ad_group_service = client.get_service("AdGroupService")
+    budget_resource = budget_service.campaign_budget_path(customer_id, "-1")
+    campaign_resource = campaign_service.campaign_path(customer_id, "-2")
+    ad_group_resource = ad_group_service.ad_group_path(customer_id, "-3")
+
+    operations = []
+
+    budget_mutate = client.get_type("MutateOperation")
+    budget = budget_mutate.campaign_budget_operation.create
+    budget.resource_name = budget_resource
     budget.name = f"{body['name']} budget"
     budget.delivery_method = _enum(client, "BudgetDeliveryMethodEnum", "STANDARD")
     budget.amount_micros = int(body["daily_budget_micros"])
     budget.explicitly_shared = False
-    budget_response = budget_service.mutate_campaign_budgets(
-        customer_id=customer_id, operations=[budget_op]
-    )
-    budget_resource = budget_response.results[0].resource_name
+    operations.append(budget_mutate)
 
-    campaign_service = client.get_service("CampaignService")
-    campaign_op = client.get_type("CampaignOperation")
-    campaign = campaign_op.create
+    campaign_mutate = client.get_type("MutateOperation")
+    campaign = campaign_mutate.campaign_operation.create
+    campaign.resource_name = campaign_resource
     campaign.name = body["name"]
     campaign.advertising_channel_type = _enum(client, "AdvertisingChannelTypeEnum", "SEARCH")
     campaign.status = _enum(client, "CampaignStatusEnum", "PAUSED")
     campaign.campaign_budget = budget_resource
     campaign.end_date = body["end_date"]
-    campaign.manual_cpc.enhanced_cpc_enabled = False
+    _maximize_clicks(campaign, body.get("max_cpc_micros"))
     campaign.network_settings.target_google_search = True
     campaign.network_settings.target_search_network = False
     campaign.network_settings.target_content_network = False
     campaign.network_settings.target_partner_search_network = False
     _set_presence(client, campaign)
-    campaign_response = campaign_service.mutate_campaigns(
-        customer_id=customer_id, operations=[campaign_op]
-    )
-    campaign_resource = campaign_response.results[0].resource_name
-    campaign_id = _id_from_resource(campaign_resource)
+    operations.append(campaign_mutate)
 
-    criterion_service = client.get_service("CampaignCriterionService")
-    geo_op = client.get_type("CampaignCriterionOperation")
-    geo_criterion = geo_op.create
+    geo_mutate = client.get_type("MutateOperation")
+    geo_criterion = geo_mutate.campaign_criterion_operation.create
     geo_criterion.campaign = campaign_resource
+    geo_criterion.status = _enum(client, "CampaignCriterionStatusEnum", "ENABLED")
     geo_criterion.negative = False
     geo_criterion.location.geo_target_constant = f"geoTargetConstants/{geo}"
-    criterion_service.mutate_campaign_criteria(customer_id=customer_id, operations=[geo_op])
-    lang_op = client.get_type("CampaignCriterionOperation")
-    lang_criterion = lang_op.create
-    lang_criterion.campaign = campaign_resource
-    lang_criterion.language.language_constant = f"languageConstants/{language_id}"
-    criterion_service.mutate_campaign_criteria(customer_id=customer_id, operations=[lang_op])
+    operations.append(geo_mutate)
 
-    ad_group_service = client.get_service("AdGroupService")
-    ad_group_op = client.get_type("AdGroupOperation")
-    ad_group = ad_group_op.create
+    lang_mutate = client.get_type("MutateOperation")
+    lang_criterion = lang_mutate.campaign_criterion_operation.create
+    lang_criterion.campaign = campaign_resource
+    lang_criterion.status = _enum(client, "CampaignCriterionStatusEnum", "ENABLED")
+    lang_criterion.language.language_constant = f"languageConstants/{language_id}"
+    operations.append(lang_mutate)
+
+    ad_group_mutate = client.get_type("MutateOperation")
+    ad_group = ad_group_mutate.ad_group_operation.create
+    ad_group.resource_name = ad_group_resource
     ad_group.name = body["name"]
     ad_group.campaign = campaign_resource
     ad_group.type_ = _enum(client, "AdGroupTypeEnum", "SEARCH_STANDARD")
-    ad_group.status = _enum(client, "AdGroupStatusEnum", "PAUSED")
-    if body.get("max_cpc_micros"):
-        ad_group.cpc_bid_micros = int(body["max_cpc_micros"])
-    ad_group_response = ad_group_service.mutate_ad_groups(
-        customer_id=customer_id, operations=[ad_group_op]
-    )
-    ad_group_resource = ad_group_response.results[0].resource_name
-    ad_group_id = _id_from_resource(ad_group_resource)
+    ad_group.status = _enum(client, "AdGroupStatusEnum", "ENABLED")
+    operations.append(ad_group_mutate)
 
-    keyword_service = client.get_service("AdGroupCriterionService")
-    keyword_ops = []
     for item in body["keywords"]:
-        op = client.get_type("AdGroupCriterionOperation")
-        criterion = op.create
+        keyword_mutate = client.get_type("MutateOperation")
+        criterion = keyword_mutate.ad_group_criterion_operation.create
         criterion.ad_group = ad_group_resource
         criterion.status = _enum(client, "AdGroupCriterionStatusEnum", "ENABLED")
         criterion.keyword.text = item["text"].strip()
         criterion.keyword.match_type = _enum(client, "KeywordMatchTypeEnum", item["match"])
-        keyword_ops.append(op)
-    keyword_service.mutate_ad_group_criteria(customer_id=customer_id, operations=keyword_ops)
+        operations.append(keyword_mutate)
 
-    ad_service = client.get_service("AdGroupAdService")
-    ad_op = client.get_type("AdGroupAdOperation")
-    ad_group_ad = ad_op.create
+    ad_mutate = client.get_type("MutateOperation")
+    ad_group_ad = ad_mutate.ad_group_ad_operation.create
     ad_group_ad.ad_group = ad_group_resource
-    ad_group_ad.status = _enum(client, "AdGroupAdStatusEnum", "PAUSED")
+    ad_group_ad.status = _enum(client, "AdGroupAdStatusEnum", "ENABLED")
     ad = ad_group_ad.ad
     ad.final_urls.append(body["ad"]["final_url"])
     for text in body["ad"]["headlines"]:
@@ -358,7 +372,22 @@ def create_search_campaign(client, customer_id: str, body: dict) -> dict:
         asset = client.get_type("AdTextAsset")
         asset.text = text
         ad.responsive_search_ad.descriptions.append(asset)
-    ad_service.mutate_ad_group_ads(customer_id=customer_id, operations=[ad_op])
+    operations.append(ad_mutate)
+
+    response = client.get_service("GoogleAdsService").mutate(
+        customer_id=customer_id, mutate_operations=operations
+    )
+    campaign_id = None
+    ad_group_id = None
+    for result in getattr(response, "mutate_operation_responses", []) or []:
+        campaign_name = _resource_name(result, "campaign_result")
+        ad_group_name = _resource_name(result, "ad_group_result")
+        if campaign_name:
+            campaign_id = _id_from_resource(campaign_name)
+        if ad_group_name:
+            ad_group_id = _id_from_resource(ad_group_name)
+    if not campaign_id or not ad_group_id:
+        raise google_error("mutate_response_missing_ids")
     return {"campaign_id": campaign_id, "ad_group_id": ad_group_id, "status": "PAUSED"}
 
 
