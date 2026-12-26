@@ -403,7 +403,6 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
   const [days, setDays] = useState(String(s.brake_days)),
     [url, setUrl] = useState(s.gateway_url),
     [confirm, setConfirm] = useState(""),
-    [password, setPassword] = useState(""),
     [phrase, setPhrase] = useState(""),
     [exported, setExported] = useState<{
       json_path: string;
@@ -418,6 +417,33 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
           <p>Data lives on this PC. Google requests go through your gateway.</p>
         </div>
       </div>
+      <section className="panel">
+        <p className="eyebrow">Your account</p>
+        <h2>{s.plan.code === "pro" ? "Pro" : "Free"} plan</h2>
+        <p>
+          {s.user?.email} ·{" "}
+          {s.plan.expires_at
+            ? `Expires ${new Date(s.plan.expires_at).toLocaleDateString()}`
+            : "No expiry"}
+        </p>
+        <p>
+          {s.entitlements.ads
+            ? "Google Ads tools are included."
+            : "Projects, commissions and export are available. Google Ads tools require Pro."}
+        </p>
+        <button className="secondary" onClick={() => run("account_web")}>
+          {s.entitlements.ads
+            ? "Manage account on the web"
+            : "Upgrade on app.affgrowkit.com"}
+        </button>
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() => run("refresh_account")}
+        >
+          Refresh plan & quota
+        </button>
+      </section>
       <section className="panel">
         <h2>Safety brake</h2>
         <p>
@@ -533,36 +559,37 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
       <section className="panel danger-panel">
         <h2>Delete account</h2>
         <p>
-          This deletes your app account and gateway logs, then removes the
-          current user’s local workspace on this gateway and its stored
-          credentials. Export first if you need a copy. Disconnect Google Ads
-          first if you also want to revoke Google access. Campaigns keep their
-          existing status, budgets and end dates in Google Ads.
+          Manage account deletion on the Account page of our web app. Export
+          your local data first. Disconnect Google Ads here first if you want to
+          revoke access. Existing campaigns keep their status and end dates.
         </p>
-        <Field label="Confirm your password">
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
+        <button className="secondary loss" onClick={() => run("account_web")}>
+          Delete account on the web
+        </button>
+      </section>
+      <section className="panel danger-panel">
+        <h2>Remove local data from this PC</h2>
+        <p>
+          Remove the current workspace files and its stored credentials from
+          this PC. Your web account stays active. Export first if you need a
+          copy.
+        </p>
         <Field label="Type DELETE">
           <input value={phrase} onChange={(e) => setPhrase(e.target.value)} />
         </Field>
         <button
           className="danger"
-          disabled={busy || phrase !== "DELETE" || !password}
+          disabled={busy || phrase !== "DELETE"}
           onClick={() => setConfirm("delete")}
         >
-          Delete account & local data
+          Remove local data from this PC
         </button>
       </section>
       {confirm && (
         <Confirm
           title={
             confirm === "delete"
-              ? "Permanently delete this account?"
+              ? "Permanently remove this local workspace?"
               : confirm === "disconnect"
                 ? "Revoke Google Ads access?"
                 : "Change gateway and sign out?"
@@ -573,8 +600,7 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
             const action = confirm;
             setConfirm("");
             if (action === "delete") {
-              await run("delete_account", { password, confirmation: phrase });
-              setPassword("");
+              await run("remove_local_data", { confirmation: phrase });
               setPhrase("");
             } else if (action === "disconnect") {
               await run("disconnect");
@@ -585,7 +611,7 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
         >
           <p>
             {confirm === "delete"
-              ? "This cannot be undone. Your gateway account, logs, local data and stored credentials for this workspace will be removed. Existing Google Ads campaigns keep their status, budgets and end dates."
+              ? "This cannot be undone. Current-workspace files and credentials will be removed from this PC. Your web account and other local workspaces stay active. Existing Google Ads campaigns keep their status, budgets and end dates."
               : confirm === "disconnect"
                 ? "This revokes AffGrowKit’s Google access. It does not pause your campaigns; their existing status and end date remain in effect."
                 : "The current session will be cleared before the new gateway is used. You will need to sign in again."}

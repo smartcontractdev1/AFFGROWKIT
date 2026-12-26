@@ -41,6 +41,8 @@ impl HttpGateway {
 pub fn safe_error(code: &str, retry: Option<u64>) -> AppError {
     let (code,message)=match code {
         "unauthorized"=>("unauthorized","Your app session expired. Sign in again."),
+        "plan_required"=>("plan_required","Google Ads tools require Pro. Upgrade on app.affgrowkit.com."),
+        "reauth_required"=>("reauth_required","Sign in again on app.affgrowkit.com to continue."),
         "forbidden_locked"=>("forbidden_locked","This account is locked. Contact support@affgrowkit.com."),
         "quota_exceeded"=>("quota_exceeded","Gateway quota exceeded. Wait before trying again."),
         "google_auth_revoked"=>("google_auth_revoked","Google Ads access was revoked. Reconnect your Google account."),
@@ -132,7 +134,9 @@ pub struct MockGateway {
     claims: BTreeMap<String, u8>,
     campaigns: BTreeMap<String, Vec<Campaign>>,
     next_id: u64,
-    email: String,
+    pub(crate) email: String,
+    pub pro: bool,
+    desktop_claims: BTreeMap<String, std::time::Instant>,
 }
 impl MockGateway {
     pub fn new() -> Self {
@@ -142,6 +146,8 @@ impl MockGateway {
             campaigns: BTreeMap::new(),
             next_id: 4000,
             email: "demo@affgrowkit.test".into(),
+            pro: std::env::var("AFFGROWKIT_MOCK_PLAN").ok().as_deref() != Some("free"),
+            desktop_claims: BTreeMap::new(),
         }
     }
     fn seed(customer: &str) -> Vec<Campaign> {
@@ -235,33 +241,49 @@ impl Gateway for MockGateway {
         if self.scenario == "forbidden_locked" {
             return Err(safe_error("forbidden_locked", None));
         }
-        if path.starts_with("/v1/auth/") && path != "/v1/auth/logout" {
-            let email = body["email"].as_str().unwrap_or("");
-            let password = body["password"].as_str().unwrap_or("");
-            if !email.contains('@') || password.len() < 10 {
-                return Err(AppError::invalid(
-                    "Mock mode accepts a valid email and a password of at least 10 characters.",
-                ));
-            }
-            self.email = email.into();
+        if path == "/v1/auth/desktop/begin" {
+            self.next_id += 1;
+            let handle = format!("desktop-{}", self.next_id);
+            self.desktop_claims
+                .insert(handle.clone(), std::time::Instant::now());
             return Ok(
-                json!({"session_token":"mock-session-value","user":{"id":format!("mock-{}",crate::service::digest(email)),"email":email}}),
+                json!({"handle":handle,"poll_secret":"mock-poll-secret","user_code":"ABCD-2345","login_url":"about:blank","expires_in":600,"interval":2}),
+            );
+        }
+        if path == "/v1/auth/desktop/claim" {
+            let h = body["handle"].as_str().unwrap_or("");
+            let Some(started) = self.desktop_claims.get(h) else {
+                return Ok(json!({"status":"expired"}));
+            };
+            if body["poll_secret"] != "mock-poll-secret" || started.elapsed().as_secs() >= 600 {
+                self.desktop_claims.remove(h);
+                return Ok(json!({"status":"expired"}));
+            }
+            if ["denied", "expired"].contains(&self.scenario.as_str()) {
+                self.desktop_claims.remove(h);
+                return Ok(json!({"status":self.scenario}));
+            }
+            if started.elapsed().as_secs() < 2 {
+                return Ok(json!({"status":"pending"}));
+            }
+            self.desktop_claims.remove(h);
+            return Ok(
+                json!({"status":"done","session_token":"mock-session-value","user":{"id":format!("mock-{}",crate::service::digest(&self.email)),"email":self.email}}),
             );
         }
         if session.is_none() {
             return Err(safe_error("unauthorized", None));
         }
+        if !self.pro && (path.starts_with("/v1/ads/") || path == "/v1/google/connect/begin") {
+            return Err(safe_error("plan_required", None));
+        }
         match path {
             "/v1/me" => {
                 if method == "DELETE" {
-                    if body["password"].as_str().unwrap_or("").len() < 10 {
-                        Err(safe_error("unauthorized", None))
-                    } else {
-                        Ok(json!({}))
-                    }
+                    Err(safe_error("invalid_request", None))
                 } else {
                     Ok(
-                        json!({"user":{"id":format!("mock-{}",crate::service::digest(&self.email)),"email":self.email,"created_at":"2026-12-25T00:00:00Z"},"quota":{"used_today":24,"limit_today":1500}}),
+                        json!({"user":{"id":format!("mock-{}",crate::service::digest(&self.email)),"email":self.email,"name":"Demo workspace","auth_methods":["google"],"created_at":"2026-12-25T00:00:00Z"},"plan":{"code":if self.pro {"pro"} else {"free"},"expires_at":null},"entitlements":{"ads":self.pro},"quota":{"used_today":24,"limit_today":1500}}),
                     )
                 }
             }

@@ -5,6 +5,38 @@ import { useWorkspace } from "./state";
 import type { Snapshot } from "./types";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 describe("cached workspace notices", () => {
+  it("ignores a claim response that arrives after browser sign-in is cancelled", async () => {
+    const signedOut = {
+      signed_in: false,
+      google_connected: false,
+      entitlements: { ads: false },
+    } as Snapshot;
+    let resolveClaim!: (state: Snapshot) => void;
+    const claim = new Promise<Snapshot>((resolve) => {
+      resolveClaim = resolve;
+    });
+    vi.mocked(invoke)
+      .mockReset()
+      .mockResolvedValueOnce(signedOut)
+      .mockImplementation((_command, args) => {
+        const action = (args as { action: string }).action;
+        return action === "desktop_poll" ? claim : Promise.resolve(signedOut);
+      });
+    const { result } = renderHook(() => useWorkspace());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let pending!: Promise<Snapshot | undefined>;
+    act(() => {
+      pending = result.current.run("desktop_poll", {}, true);
+    });
+    await act(async () => {
+      await result.current.run("desktop_cancel");
+    });
+    await act(async () => {
+      resolveClaim({ ...signedOut, signed_in: true });
+      await pending;
+    });
+    expect(result.current.s?.signed_in).toBe(false);
+  });
   it("dismisses a notice returned by Rust bootstrap, without a gateway call", async () => {
     const state: Snapshot = {
       signed_in: true,
@@ -22,6 +54,9 @@ describe("cached workspace notices", () => {
       last_sync: null,
       notice: { code: "offline", message: "Cached data is available." },
       quota: null,
+      plan: { code: "pro", expires_at: null },
+      entitlements: { ads: true },
+      web_app_url: "https://app.affgrowkit.com",
     };
     vi.mocked(invoke)
       .mockResolvedValueOnce(state)

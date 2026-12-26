@@ -5,6 +5,7 @@ mod gateway;
 mod service;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
 type Shared = Arc<Mutex<service::Service>>;
 #[tauri::command]
 async fn bootstrap(state: tauri::State<'_, Shared>) -> domain::Result<serde_json::Value> {
@@ -36,8 +37,11 @@ async fn execute(
 }
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let service = service::Service::new(app.path().app_data_dir()?).map_err(|_| {
+            let handle = app.handle().clone();
+            let opener: service::BrowserOpener = Box::new(move |url| handle.opener().open_url(url, None::<&str>).map_err(|_| domain::AppError::new("browser_error", "Could not open your default browser. Check Windows default browser settings and try again.")));
+            let service = service::Service::new(app.path().app_data_dir()?, opener).map_err(|_| {
                 std::io::Error::other("Could not initialize AffGrowKit local storage.")
             })?;
             app.manage(Arc::new(Mutex::new(service)));
