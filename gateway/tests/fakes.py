@@ -203,6 +203,32 @@ def id_token(email: str) -> str:
     return f"header.{payload}.sig"
 
 
+class ScriptedSignin:
+    """Stands in for the Google token exchange and ID-token check. No network."""
+
+    def __init__(self) -> None:
+        self.claims: dict | None = None
+        self.exchanged: list[dict] = []
+        self.fail_exchange = False
+
+    def exchange(self, settings, http, *, code: str, verifier: str) -> str:
+        self.exchanged.append(
+            {
+                "code": code,
+                "verifier": verifier,
+                "client_id": settings.google_oauth_client_id,
+            }
+        )
+        if self.fail_exchange:
+            raise RuntimeError("exchange_failed")
+        return "fake-id-token"
+
+    def verify(self, token: str, client_id: str) -> dict:
+        if token != "fake-id-token" or self.claims is None:
+            raise ValueError("bad_token")
+        return dict(self.claims)
+
+
 class RefreshError(Exception):
     """Same class name the Google auth library uses."""
 

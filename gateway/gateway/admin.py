@@ -1,8 +1,9 @@
-"""Admin CLI: python -m gateway.admin lock|unlock|quota <email> [limit]."""
+"""Admin CLI: python -m gateway.admin lock|unlock|quota|plan <email> ..."""
 
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 
 from gateway.accounts import normalize_email
 from gateway.app import utcnow
@@ -12,6 +13,46 @@ from gateway.errors import ConfigError, invalid_request
 from gateway.limits import limit_for, used_today
 
 
+def _print_plan(user: User) -> None:
+    if user.plan_expires_at is None:
+        expiry = "-"
+    else:
+        expiry = user.plan_expires_at.strftime("%Y-%m-%d")
+    print(f"email={user.email} plan={user.plan} expires_at={expiry}")
+
+
+def _plan(db, user: User, args: list[str]) -> int:
+    if not args:
+        _print_plan(user)
+        return 0
+    choice = args[0]
+    if choice == "free":
+        if len(args) != 1:
+            print("Usage: plan <email> free", file=sys.stderr)
+            return 1
+        user.plan = "free"
+        user.plan_expires_at = None
+    elif choice == "pro":
+        if len(args) > 2:
+            print("Usage: plan <email> pro [YYYY-MM-DD]", file=sys.stderr)
+            return 1
+        user.plan = "pro"
+        if len(args) == 2:
+            try:
+                user.plan_expires_at = datetime.strptime(args[1], "%Y-%m-%d")
+            except ValueError:
+                print("Date must be YYYY-MM-DD.", file=sys.stderr)
+                return 1
+        else:
+            user.plan_expires_at = None
+    else:
+        print("Plan must be free or pro.", file=sys.stderr)
+        return 1
+    db.commit()
+    _print_plan(user)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -19,9 +60,10 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    if not args or args[0] not in {"lock", "unlock", "quota"} or len(args) < 2:
+    if not args or args[0] not in {"lock", "unlock", "quota", "plan"} or len(args) < 2:
         print(
-            "Usage: python -m gateway.admin lock|unlock|quota <email> [daily_limit]",
+            "Usage: python -m gateway.admin lock|unlock|quota <email> [daily_limit]\n"
+            "       python -m gateway.admin plan <email> [free|pro [YYYY-MM-DD]]",
             file=sys.stderr,
         )
         return 1
@@ -40,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
             print("User not found.", file=sys.stderr)
             return 2
         now = utcnow()
+        if action == "plan":
+            return _plan(db, user, args[2:])
         if action == "lock":
             user.locked = True
             db.commit()

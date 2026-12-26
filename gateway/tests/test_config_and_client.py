@@ -28,6 +28,18 @@ def test_missing_secret_refuses_start_and_ignores_process_env(tmp_path, monkeypa
     assert "absent.env" in str(raised.value)
 
 
+def test_web_app_url_must_be_an_origin(tmp_path):
+    env = tmp_path / ".env"
+    write_env(env, GATEWAY_DB_PATH=str(tmp_path / "x.db"), WEB_APP_URL="http://127.0.0.1:5174/app")
+    with pytest.raises(ConfigError) as raised:
+        load_settings(env)
+    assert "WEB_APP_URL" in str(raised.value)
+    write_env(env, GATEWAY_DB_PATH=str(tmp_path / "x.db"), WEB_APP_URL="http://127.0.0.1:5174/")
+    settings = load_settings(env)
+    assert settings.web_app_url == "http://127.0.0.1:5174"
+    assert settings.google_signin_redirect_uri == "http://127.0.0.1:8787/v1/auth/google/callback"
+
+
 def test_short_pepper_is_refused(tmp_path):
     env = tmp_path / ".env"
     write_env(env, GATEWAY_DB_PATH=str(tmp_path / "x.db"), SESSION_PEPPER="too-short")

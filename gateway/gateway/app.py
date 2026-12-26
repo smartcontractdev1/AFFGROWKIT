@@ -3,27 +3,74 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import secrets
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from gateway.accounts import delete_account, login, logout, profile, register, user_from_token
-from gateway.audit import PURGE_INTERVAL_SECONDS, purge_old_audits, write_audit
+from gateway.accounts import (
+    KIND_DESKTOP,
+    KIND_WEB,
+    authenticate,
+    begin_desktop,
+    delete_account,
+    delete_session,
+    desktop_approve,
+    desktop_claim,
+    desktop_deny,
+    desktop_info,
+    finish_google_signin,
+    list_sessions,
+    login_web,
+    logout_session,
+    profile,
+    register_web,
+)
+from gateway.audit import PURGE_INTERVAL_SECONDS, daily_cleanup, write_audit
 from gateway.config import Settings
 from gateway.db import init_db, make_engine, make_session_factory
-from gateway.errors import ApiError, google_error, internal, invalid_request, not_found, unauthorized
+from gateway.entitlements import entitlements
+from gateway.errors import (
+    ApiError,
+    forbidden_invalid,
+    forbidden_locked,
+    google_error,
+    internal,
+    invalid_request,
+    not_found,
+    plan_required,
+    unauthorized,
+)
 from gateway.google_ads import run_command
 from gateway.google_client import build_ads_client
 from gateway.google_errors import map_google_exception
 from gateway.google_oauth import OAuthHttp, build_auth_url, exchange_code, new_code_verifier, revoke_token
+from gateway.google_signin import (
+    STATE_COOKIE,
+    build_signin_url,
+    exchange_signin_code,
+    identity_from_claims,
+    new_signin_verifier,
+    seal_state,
+    signin_failure,
+    state_cookie_kwargs,
+    unseal_state,
+    verify_google_id_token,
+    safe_next,
+)
 from gateway.limits import enforce_quota
 from gateway.oauth_store import HANDOFF_SECONDS, HandoffStore
 from gateway.requests import parse_command
 
 logger = logging.getLogger("gateway")
+
+SESSION_COOKIE = "agk_session"
+SESSION_MAX_AGE = 30 * 24 * 60 * 60
 
 _CONNECTED = """<!doctype html>
 <meta charset="utf-8">
@@ -55,16 +102,6 @@ def _error_body(exc: ApiError) -> dict:
     return {"error": error}
 
 
-def _bearer(request: Request) -> str:
-    header = request.headers.get("authorization", "")
-    if not header.startswith("Bearer "):
-        raise unauthorized()
-    token = header[7:].strip()
-    if not token:
-        raise unauthorized()
-    return token
-
-
 def _client_ip(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
@@ -77,6 +114,8 @@ def create_app(
     now=utcnow,
     http: OAuthHttp | None = None,
     client_factory=build_ads_client,
+    signin_exchange=None,
+    signin_verify=None,
 ) -> FastAPI:
     engine = make_engine(settings)
     init_db(engine)
@@ -91,7 +130,7 @@ def create_app(
             while not stop.is_set():
                 db = session_factory()
                 try:
-                    purge_old_audits(db, app.state.now())
+                    daily_cleanup(db, app.state.now())
                 finally:
                     db.close()
                 with suppress(asyncio.TimeoutError):
@@ -107,12 +146,21 @@ def create_app(
                 await task
 
     app = FastAPI(lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.web_app_url],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE", "HEAD", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Google-Refresh-Token"],
+    )
     app.state.settings = settings
     app.state.now = now
     app.state.session_factory = session_factory
     app.state.handoffs = HandoffStore()
     app.state.http = oauth_http
     app.state.client_factory = client_factory
+    app.state.signin_exchange = signin_exchange or exchange_signin_code
+    app.state.signin_verify = signin_verify or verify_google_id_token
 
     logging.getLogger("gateway").setLevel(logging.INFO)
     logging.getLogger("google.ads").setLevel(logging.CRITICAL)
@@ -133,34 +181,167 @@ def create_app(
         return session_factory()
 
     def require_user(request: Request, database):
-        return user_from_token(database, settings, _bearer(request), app.state.now())
+        header = request.headers.get("authorization", "")
+        if header.startswith("Bearer "):
+            token = header[7:].strip()
+            if not token:
+                raise unauthorized()
+            return authenticate(database, settings, token, app.state.now(), kind=KIND_DESKTOP)
+        cookie = request.cookies.get(SESSION_COOKIE)
+        if not cookie:
+            raise unauthorized()
+        if request.method not in {"GET", "HEAD"}:
+            if request.headers.get("origin") != settings.web_app_url:
+                raise forbidden_invalid("Origin is not allowed.")
+        return authenticate(database, settings, cookie, app.state.now(), kind=KIND_WEB)
 
-    @app.post("/v1/auth/register")
+    def require_web(request: Request, database):
+        user, session = require_user(request, database)
+        if session.kind != KIND_WEB:
+            raise forbidden_invalid("This action is only available in the web app.")
+        return user, session
+
+    def require_ads(user) -> None:
+        flags = entitlements(user.plan, user.plan_expires_at, app.state.now())
+        if not flags["ads"]:
+            raise plan_required("ads")
+
+    @app.get("/v1/auth/google/start")
+    async def google_start(request: Request):
+        nxt = safe_next(request.query_params.get("next"))
+        state = secrets.token_urlsafe(24)
+        verifier = new_signin_verifier()
+        sealed = seal_state(
+            settings, state=state, verifier=verifier, next_path=nxt, now=app.state.now()
+        )
+        response = RedirectResponse(
+            build_signin_url(settings, state=state, verifier=verifier), status_code=302
+        )
+        response.set_cookie(STATE_COOKIE, sealed, **state_cookie_kwargs(settings))
+        return response
+
+    @app.get("/v1/auth/google/callback")
+    async def google_callback(request: Request):
+        opened = unseal_state(settings, request.cookies.get(STATE_COOKIE, ""), app.state.now())
+        state = request.query_params.get("state", "")
+        if opened is None or not _same_secret(opened["state"], state):
+            logger.info("google_signin outcome=failed")
+            return _signin_error(settings, "google_failed")
+        code = request.query_params.get("code", "")
+        if request.query_params.get("error") or not code:
+            logger.info("google_signin outcome=failed")
+            return _signin_error(settings, "google_failed")
+        try:
+            raw_token = app.state.signin_exchange(
+                settings, app.state.http, code=code, verifier=opened["verifier"]
+            )
+            claims = app.state.signin_verify(raw_token, settings.google_oauth_client_id)
+        except Exception as exc:  # noqa: BLE001 — token values stay out of the log
+            if not signin_failure(exc):
+                logger.error("unhandled %s", type(exc).__name__)
+                return _signin_error(settings, "google_failed")
+            logger.info("google_signin outcome=failed")
+            return _signin_error(settings, "google_failed")
+        identity = identity_from_claims(claims)
+        if identity is None:
+            logger.info("google_signin outcome=failed")
+            return _signin_error(settings, "google_failed")
+        sub, email, name = identity
+        database = db()
+        try:
+            outcome, token = finish_google_signin(
+                database, settings, sub=sub, email=email, name=name, now=app.state.now()
+            )
+        finally:
+            database.close()
+        if outcome == "email_exists":
+            logger.info("google_signin outcome=email_exists")
+            return _signin_error(settings, "email_exists")
+        if outcome != "session" or not token:
+            logger.info("google_signin outcome=failed")
+            return _signin_error(settings, "google_failed")
+        logger.info("google_signin outcome=ok")
+        return _signin_success(settings, token, opened["next"])
+
+    @app.post("/v1/auth/web/register")
     async def register_route(request: Request):
         body = await _json_object(request)
         database = db()
         try:
-            return register(database, settings, body, app.state.now())
+            payload, token = register_web(database, settings, body, app.state.now())
         finally:
             database.close()
+        return _json_session(settings, payload, token)
 
-    @app.post("/v1/auth/login")
+    @app.post("/v1/auth/web/login")
     async def login_route(request: Request):
         body = await _json_object(request)
         database = db()
         try:
-            return login(database, settings, body, _client_ip(request), app.state.now())
+            payload, token = login_web(
+                database, settings, body, _client_ip(request), app.state.now()
+            )
         finally:
             database.close()
+        return _json_session(settings, payload, token)
 
     @app.post("/v1/auth/logout")
     async def logout_route(request: Request):
         database = db()
         try:
-            token = _bearer(request)
-            require_user(request, database)
-            logout(database, settings, token)
+            _user, session = require_user(request, database)
+            logout_session(database, session)
+        finally:
+            database.close()
+        response = JSONResponse({})
+        _clear_session_cookie(response, settings)
+        return response
+
+    @app.post("/v1/auth/desktop/begin")
+    async def desktop_begin_route(request: Request):
+        database = db()
+        try:
+            return begin_desktop(database, settings, _client_ip(request), app.state.now())
+        finally:
+            database.close()
+
+    @app.get("/v1/auth/desktop/info")
+    async def desktop_info_route(request: Request):
+        database = db()
+        try:
+            require_web(request, database)
+            return desktop_info(database, request.query_params.get("handle"), app.state.now())
+        finally:
+            database.close()
+
+    @app.post("/v1/auth/desktop/approve")
+    async def desktop_approve_route(request: Request):
+        body = await _json_object(request)
+        database = db()
+        try:
+            user, _session = require_web(request, database)
+            desktop_approve(database, user, body.get("handle") if isinstance(body, dict) else None, app.state.now())
             return {}
+        finally:
+            database.close()
+
+    @app.post("/v1/auth/desktop/deny")
+    async def desktop_deny_route(request: Request):
+        body = await _json_object(request)
+        database = db()
+        try:
+            require_web(request, database)
+            desktop_deny(database, body.get("handle") if isinstance(body, dict) else None, app.state.now())
+            return {}
+        finally:
+            database.close()
+
+    @app.post("/v1/auth/desktop/claim")
+    async def desktop_claim_route(request: Request):
+        body = await _json_object(request)
+        database = db()
+        try:
+            return desktop_claim(database, settings, body, app.state.now())
         finally:
             database.close()
 
@@ -168,7 +349,7 @@ def create_app(
     async def me_route(request: Request):
         database = db()
         try:
-            user = require_user(request, database)
+            user, _session = require_user(request, database)
             return profile(database, settings, user, app.state.now())
         finally:
             database.close()
@@ -178,23 +359,42 @@ def create_app(
         body = await _json_object(request)
         database = db()
         try:
-            user = require_user(request, database)
-            if not isinstance(body, dict):
-                raise invalid_request("Body must be a JSON object.")
-            delete_account(database, user, body.get("password"))
-            return {}
+            user, session = require_user(request, database)
+            delete_account(database, user, session, body, app.state.now())
         finally:
             database.close()
+        response = JSONResponse({})
+        _clear_session_cookie(response, settings)
+        return response
+
+    @app.get("/v1/me/sessions")
+    async def sessions_route(request: Request):
+        database = db()
+        try:
+            user, session = require_user(request, database)
+            return list_sessions(database, user, session)
+        finally:
+            database.close()
+
+    @app.delete("/v1/me/sessions/{session_id}")
+    async def delete_session_route(session_id: str, request: Request):
+        database = db()
+        try:
+            user, _session = require_user(request, database)
+            delete_session(database, user, session_id)
+        finally:
+            database.close()
+        response = JSONResponse({})
+        return response
 
     @app.post("/v1/google/connect/begin")
     async def begin_route(request: Request):
         database = db()
         try:
-            user = require_user(request, database)
+            user, _session = require_user(request, database)
             if user.locked:
-                from gateway.errors import forbidden_locked
-
                 raise forbidden_locked()
+            require_ads(user)
             verifier = new_code_verifier()
             handoff = app.state.handoffs.begin(user.id, verifier, app.state.now())
             return {
@@ -235,7 +435,7 @@ def create_app(
         body = await _json_object(request)
         database = db()
         try:
-            user = require_user(request, database)
+            user, _session = require_user(request, database)
             if not isinstance(body, dict) or not isinstance(body.get("handle"), str):
                 raise invalid_request("handle is required.")
             status, refresh, email = app.state.handoffs.claim(
@@ -259,10 +459,8 @@ def create_app(
         body = await _json_object(request)
         database = db()
         try:
-            user = require_user(request, database)
+            user, _session = require_user(request, database)
             if user.locked:
-                from gateway.errors import forbidden_locked
-
                 raise forbidden_locked()
             if not isinstance(body, dict) or not isinstance(body.get("refresh_token"), str):
                 raise invalid_request("refresh_token is required.")
@@ -280,18 +478,37 @@ def create_app(
     async def ads_route(command: str, request: Request):
         database = db()
         try:
-            user = require_user(request, database)
+            user, _session = require_user(request, database)
             raw = await _json_object(request)
+            if user.locked:
+                _audit(
+                    database,
+                    user.id,
+                    command,
+                    _customer_or_none(raw),
+                    app.state.now(),
+                    False,
+                    "forbidden_locked",
+                )
+                raise forbidden_locked()
+            try:
+                require_ads(user)
+            except ApiError as exc:
+                _audit(
+                    database,
+                    user.id,
+                    command,
+                    _customer_or_none(raw),
+                    app.state.now(),
+                    False,
+                    exc.code,
+                )
+                raise
             try:
                 parsed = parse_command(command, raw)
             except ApiError as exc:
                 _audit(database, user.id, command, _customer_or_none(raw), app.state.now(), False, exc.code)
                 raise
-            if user.locked:
-                from gateway.errors import forbidden_locked
-
-                _audit(database, user.id, command, parsed.get("customer_id"), app.state.now(), False, "forbidden_locked")
-                raise forbidden_locked()
             refresh = request.headers.get("x-google-refresh-token", "")
             if not refresh.strip():
                 _audit(database, user.id, command, parsed.get("customer_id"), app.state.now(), False, "invalid_request")
@@ -346,9 +563,70 @@ async def _json_object(request: Request):
     if not raw:
         return {}
     try:
-        import json
-
         parsed = json.loads(raw)
     except json.JSONDecodeError:
         raise invalid_request("Body must be JSON.") from None
     return parsed
+
+
+def _same_secret(left: str, right: str) -> bool:
+    try:
+        return secrets.compare_digest(left, right)
+    except (TypeError, ValueError):
+        return False
+
+
+def _cookie_secure(settings: Settings) -> bool:
+    return settings.gateway_base_url.startswith("https://")
+
+
+def _set_session_cookie(response, settings: Settings, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        secure=_cookie_secure(settings),
+        samesite="lax",
+        path="/",
+    )
+
+
+def _clear_session_cookie(response, settings: Settings) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        secure=_cookie_secure(settings),
+        samesite="lax",
+        httponly=True,
+    )
+
+
+def _clear_state_cookie(response, settings: Settings) -> None:
+    flags = state_cookie_kwargs(settings)
+    response.delete_cookie(
+        STATE_COOKIE,
+        path=flags["path"],
+        secure=flags["secure"],
+        samesite=flags["samesite"],
+        httponly=True,
+    )
+
+
+def _json_session(settings: Settings, payload: dict, token: str) -> JSONResponse:
+    response = JSONResponse(payload)
+    _set_session_cookie(response, settings, token)
+    return response
+
+
+def _signin_error(settings: Settings, code: str) -> RedirectResponse:
+    response = RedirectResponse(f"{settings.web_app_url}/signin?error={code}", status_code=302)
+    _clear_state_cookie(response, settings)
+    return response
+
+
+def _signin_success(settings: Settings, token: str, next_path: str) -> RedirectResponse:
+    response = RedirectResponse(f"{settings.web_app_url}{next_path}", status_code=302)
+    _set_session_cookie(response, settings, token)
+    _clear_state_cookie(response, settings)
+    return response

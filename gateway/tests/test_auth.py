@@ -17,27 +17,35 @@ def test_register_login_me_and_hashes_are_not_the_raw_secrets(world):
     assert "T" in body["user"]["created_at"]
 
     logged = world.client.post(
-        "/v1/auth/login", json={"email": "Owner@Example.com", "password": PASSWORD}
+        "/v1/auth/web/login", json={"email": "Owner@Example.com", "password": PASSWORD}
     )
     assert logged.status_code == 200
+    assert "session_token" not in logged.json()
     assert logged.json()["user"]["id"] == created["user"]["id"]
+    removed = world.client.post(
+        "/v1/auth/register", json={"email": "new@example.com", "password": PASSWORD}
+    )
+    assert removed.status_code == 404
+    assert world.client.post(
+        "/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}
+    ).status_code == 404
 
 
 def test_register_rejects_short_password_and_duplicate_email(world):
-    short = world.client.post("/v1/auth/register", json={"email": "a@b.co", "password": "short"})
+    short = world.client.post("/v1/auth/web/register", json={"email": "a@b.co", "password": "short"})
     assert short.status_code == 400
     assert short.json()["error"]["code"] == "invalid_request"
     register(world, "a@b.co")
-    again = world.client.post("/v1/auth/register", json={"email": "a@b.co", "password": PASSWORD})
-    assert again.status_code == 400
-    assert again.json()["error"]["code"] == "invalid_request"
+    again = world.client.post("/v1/auth/web/register", json={"email": "a@b.co", "password": PASSWORD})
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "conflict"
 
 
 def test_login_unknown_and_wrong_password_are_unauthorized(world):
     register(world)
-    missing = world.client.post("/v1/auth/login", json={"email": "no@b.co", "password": PASSWORD})
+    missing = world.client.post("/v1/auth/web/login", json={"email": "no@b.co", "password": PASSWORD})
     wrong = world.client.post(
-        "/v1/auth/login", json={"email": "owner@example.com", "password": "not-the-password"}
+        "/v1/auth/web/login", json={"email": "owner@example.com", "password": "not-the-password"}
     )
     assert missing.status_code == 401
     assert wrong.status_code == 401
@@ -62,20 +70,20 @@ def test_login_is_limited_per_email_and_per_ip(world, tmp_path):
     app = create_app(settings, now=world.clock.now, http=world.http, client_factory=lambda *args: world.google)
     client = app and __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(app)
     for _ in range(2):
-        response = client.post("/v1/auth/login", json={"email": "a@b.co", "password": "wrong-password"})
+        response = client.post("/v1/auth/web/login", json={"email": "a@b.co", "password": "wrong-password"})
         assert response.status_code == 401
-    blocked = client.post("/v1/auth/login", json={"email": "a@b.co", "password": PASSWORD})
+    blocked = client.post("/v1/auth/web/login", json={"email": "a@b.co", "password": PASSWORD})
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "quota_exceeded"
     assert blocked.json()["error"]["retry_after"] >= 1
 
-    other = client.post("/v1/auth/login", json={"email": "b@b.co", "password": "wrong-password"})
+    other = client.post("/v1/auth/web/login", json={"email": "b@b.co", "password": "wrong-password"})
     assert other.status_code == 401
-    ip_blocked = client.post("/v1/auth/login", json={"email": "c@b.co", "password": "wrong-password"})
+    ip_blocked = client.post("/v1/auth/web/login", json={"email": "c@b.co", "password": "wrong-password"})
     assert ip_blocked.status_code == 429
 
     world.clock.advance(seconds=61)
-    after = client.post("/v1/auth/login", json={"email": "a@b.co", "password": "wrong-password"})
+    after = client.post("/v1/auth/web/login", json={"email": "a@b.co", "password": "wrong-password"})
     assert after.status_code == 401
 
 
@@ -97,18 +105,20 @@ def test_logout_and_delete_account(world):
     assert world.client.get("/v1/me", headers=headers).status_code == 401
 
     logged_in = world.client.post(
-        "/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}
+        "/v1/auth/web/login", json={"email": "owner@example.com", "password": PASSWORD}
     )
     assert logged_in.status_code == 200
-    headers = auth(logged_in.json()["session_token"])
-    bad = world.client.request("DELETE", "/v1/me", headers=headers, json={"password": "nope-nope-nope"})
+    web = {"Origin": world.settings.web_app_url}
+    bad = world.client.request(
+        "DELETE", "/v1/me", headers=web, json={"password": "nope-nope-nope"}
+    )
     assert bad.status_code == 401
-    gone = world.client.request("DELETE", "/v1/me", headers=headers, json={"password": PASSWORD})
+    gone = world.client.request("DELETE", "/v1/me", headers=web, json={"password": PASSWORD})
     assert gone.status_code == 200
     assert gone.json() == {}
-    assert world.client.get("/v1/me", headers=headers).status_code == 401
+    assert world.client.get("/v1/me", headers=web).status_code == 401
     again = world.client.post(
-        "/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}
+        "/v1/auth/web/login", json={"email": "owner@example.com", "password": PASSWORD}
     )
     assert again.status_code == 401
 

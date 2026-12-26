@@ -17,7 +17,7 @@ python -m venv .venv
 copy .env.example .env
 ```
 
-Fill every name in `.env`. `GATEWAY_BASE_URL` for local dev is `http://127.0.0.1:8787`. `GATEWAY_DB_PATH` is a file path such as `gateway.db`. `SESSION_PEPPER` is a random string of at least 16 characters.
+Fill every name in `.env`. `GATEWAY_BASE_URL` for local dev is `http://127.0.0.1:8787`. `WEB_APP_URL` for local dev is `http://127.0.0.1:5174`. `GATEWAY_DB_PATH` is a file path such as `gateway.db`. `SESSION_PEPPER` is a random string of at least 16 characters.
 
 ```text
 .venv\Scripts\python -m uvicorn gateway.asgi:app --host 127.0.0.1 --port 8787
@@ -32,9 +32,14 @@ Admin, from the same directory:
 .venv\Scripts\python -m gateway.admin unlock user@example.com
 .venv\Scripts\python -m gateway.admin quota user@example.com
 .venv\Scripts\python -m gateway.admin quota user@example.com 1500
+.venv\Scripts\python -m gateway.admin plan user@example.com
+.venv\Scripts\python -m gateway.admin plan user@example.com pro 2027-01-31
+.venv\Scripts\python -m gateway.admin plan user@example.com free
 ```
 
 `quota` with one argument prints today's use and the limit. A second argument sets that user's daily limit.
+
+`plan` with only the email prints the stored plan. `pro` sets the plan; the date is optional and is stored as 00:00:00 UTC on that day. After that instant the plan counts as `free`. `free` clears the expiry. There is no payment in this phase.
 
 ## Tests
 
@@ -51,13 +56,14 @@ cd gateway
 |---|---|
 | `GOOGLE_OAUTH_CLIENT_ID` | Web client id from Cloud project `affgrowkit` |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | Client secret. Never log it |
-| `GATEWAY_BASE_URL` | Public origin, no trailing path. Redirect URI is `{GATEWAY_BASE_URL}/v1/google/callback` |
+| `GATEWAY_BASE_URL` | Public origin, no trailing path. Ads redirect is `{GATEWAY_BASE_URL}/v1/google/callback`. Google sign-in redirect is `{GATEWAY_BASE_URL}/v1/auth/google/callback` |
+| `WEB_APP_URL` | Web app origin, no path. Local dev: `http://127.0.0.1:5174`. CORS allows this origin with credentials, and sign-in redirects land here |
 | `GATEWAY_DB_PATH` | SQLite file for accounts, hashed sessions, quota, audit |
 | `SESSION_PEPPER` | HMAC key for session token hashes. At least 16 characters |
 | `DAILY_QUOTA_DEFAULT` | Google operations per user per UTC day, unless admin set a per-user limit |
 | `RATE_LIMIT_PER_MINUTE` | Ads commands per user per rolling minute |
 | `LOGIN_LIMIT_PER_EMAIL` | Sign-in attempts per email per window |
-| `LOGIN_LIMIT_PER_IP` | Sign-in attempts per IP per window |
+| `LOGIN_LIMIT_PER_IP` | Sign-in attempts per IP per window. Desktop `begin` uses this same per-IP cap and window |
 | `LOGIN_WINDOW_SECONDS` | Length of the sign-in window |
 
 There is no developer token. Google retired developer tokens on 09/09/2026. Access belongs to the Cloud project. This service pins `google-ads` 35.2.0 and builds the client with `client_id`, `client_secret`, `refresh_token`, and `use_proto_plus` only, API version `v26`. `GoogleAdsClient.load_from_dict` accepts that dict. `developer_token` stays `None`, and the library's metadata interceptor adds the `developer-token` header only when the value is present.
@@ -74,7 +80,9 @@ Operation costs counted against the daily quota:
 | `set_daily_budget` | 2 |
 | `set_end_date` | 1 |
 
-`list_accounts` is one unit even when a manager account has many children, so one click cannot empty the daily cap. Audit rows store only `user_id`, `command`, `customer_id`, `created_at`, `ok`, `error_code` (plus the row id). A task inside the process deletes audit rows older than 90 days about once a day, and also once at startup.
+`list_accounts` is one unit even when a manager account has many children, so one click cannot empty the daily cap. Audit rows store only `user_id`, `command`, `customer_id`, `created_at`, `ok`, `error_code` (plus the row id). A task inside the process deletes audit rows older than 90 days about once a day, and also once at startup. The same task deletes desktop sign-in hand-offs that have expired.
+
+Google sign-in (`/v1/auth/google/callback`) receives a one-time code in the query string. Do not log that URL, the ID token, or the access token. The service stores the Google `sub`, email, and display name only. A `free` plan cannot start an Ads connection or run an Ads command (`403 plan_required`). `connect/claim` and `disconnect` stay available so the user can always revoke.
 
 `create_search_campaign` always sends campaign status `PAUSED`. The ad group, campaign criteria, keywords, and responsive search ad are `ENABLED`, so enabling the campaign later can serve. Bidding is Maximize Clicks (`target_spend`). When `max_cpc_micros` is set it becomes `cpc_bid_ceiling_micros`; otherwise there is no ceiling and no ad-group bid. Budget, campaign, criteria, ad group, keywords, and the ad go in one `GoogleAdsService.mutate` with temporary resource names, so a failure creates nothing. The quota cost is 8 plus one per keyword: two lookups, then one mutate operation each for the budget, campaign, location, language, ad group, ad, and each keyword. A body that asks for another status is rejected before any Google call. Keyword Planner zeros are returned as `null`. A campaign metric Google actually returns as 0 stays 0. Average CPC is `null` when clicks are 0 or cost is missing.
 
@@ -86,8 +94,10 @@ Authorized redirect URIs:
 
 - `https://api.affgrowkit.com/v1/google/callback`
 - `http://127.0.0.1:8787/v1/google/callback`
+- `https://api.affgrowkit.com/v1/auth/google/callback`
+- `http://127.0.0.1:8787/v1/auth/google/callback`
 
-Put the client id and secret in `.env`. Do not create a developer token. The consent screen only needs the scope the app requests: `https://www.googleapis.com/auth/adwords`. The Cloud project's Google Ads API access level is what allows the calls.
+Put the client id and secret in `.env`. Do not create a developer token. The consent screen needs `https://www.googleapis.com/auth/adwords` for Ads, plus `openid`, `email`, and `profile` for sign-in. Both flows use this same OAuth client. The Cloud project's Google Ads API access level is what allows the Ads calls.
 
 ## Deploy sketch (do not apply from this repo)
 
