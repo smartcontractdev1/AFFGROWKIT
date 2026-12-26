@@ -1,4 +1,4 @@
-# Gateway API v1 (contract between desktop app and gateway)
+# Gateway API v1 (contract between the desktop app, the web app and the gateway)
 
 Base URL: `https://api.affgrowkit.com` (dev: `http://127.0.0.1:8787`). JSON in, JSON out. All paths start with `/v1`.
 
@@ -7,18 +7,75 @@ Codes used by the app: `unauthorized`, `forbidden_locked`, `quota_exceeded` (wit
 `invalid_request`, `google_auth_revoked` (refresh token no longer valid → app must reconnect),
 `google_error` (with Google's error code in `detail`), `not_found`, `internal`.
 
-## Auth (app account)
+## Accounts (phase A, 26/12/2026)
+
+One account store for the web app (`app.affgrowkit.com`, Vercel) and the desktop app. Accounts are created and
+managed **on the web app only**: sign in with Google, or email + password. The desktop app signs in through the
+browser (desktop hand-off below) and never asks for a password.
+
+New error codes: `plan_required` (403, the user's plan does not include this feature, `detail: {feature}`),
+`reauth_required` (401, a fresh sign-in is needed before this action), `conflict` (409).
+
+### Sessions
+
+Two carriers of the same session kind (random token, stored hashed with `SESSION_PEPPER`, 30-day expiry):
+
+- **Web**: HttpOnly cookie `agk_session` set by the gateway, host-only on the gateway host, `SameSite=Lax`, `Path=/`,
+  `Secure` when `GATEWAY_BASE_URL` is https. The web app calls the API with `credentials: "include"`.
+  CORS allows exactly `WEB_APP_URL` as origin, with credentials. Any cookie-authenticated request that is not
+  GET/HEAD must carry `Origin` equal to `WEB_APP_URL`, else 403 `invalid_request`.
+- **Desktop**: header `Authorization: Bearer <session_token>`, obtained only from the desktop hand-off.
+
+Every session row records `kind` (`web` | `desktop`) and `created_at`. A bearer token is never accepted as a cookie
+and vice versa.
+
+### Web sign-in
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/v1/auth/register` | `{email, password}` (password ≥ 10 chars) | `{session_token, user: {id, email}}` |
-| POST | `/v1/auth/login` | `{email, password}` | same |
-| POST | `/v1/auth/logout` | — | `{}` |
-| GET | `/v1/me` | — | `{user: {id, email, created_at}, quota: {used_today, limit_today}}` |
-| DELETE | `/v1/me` | `{password}` | `{}` — deletes user + their gateway logs |
+| GET | `/v1/auth/google/start?next=<path>` | — | 302 to Google. Scopes `openid email profile` only, `prompt=select_account`, `state` + PKCE S256 bound to a short-lived HttpOnly cookie. `next` must be a relative path starting with `/` and not `//`; anything else becomes `/`. |
+| GET | `/v1/auth/google/callback` | — | Exchanges the code (redirect URI `{GATEWAY_BASE_URL}/v1/auth/google/callback`), verifies the ID token (signature, `aud` = client id, `iss`, `exp`, `email_verified` true). Finds the user by Google `sub`; if none and no account has that email → creates one. If an email+password account already has that email → **no automatic linking**: 302 to `{WEB_APP_URL}/signin?error=email_exists`. Success → sets web cookie, 302 to `{WEB_APP_URL}{next}`. Denied/failed → 302 to `{WEB_APP_URL}/signin?error=google_failed`. |
+| POST | `/v1/auth/web/register` | `{email, password}` (password ≥ 10 chars) | sets web cookie, `{user}`. 409 `conflict` if the email exists. |
+| POST | `/v1/auth/web/login` | `{email, password}` | sets web cookie, `{user}`. Rate-limited per email and per IP. Google-only accounts → 401 `unauthorized` with the same message as a wrong password. |
+| POST | `/v1/auth/logout` | — | Ends the current session (cookie or bearer). Clears the cookie. `{}` |
 
-Session: header `Authorization: Bearer <session_token>`. Tokens are random, stored hashed, expire after 30 days.
-Passwords hashed with argon2. Login is rate-limited per email and per IP.
+The Google sign-in token, ID token and Google access token are never stored or logged. The gateway stores only
+the Google `sub`, email and display name. The old `/v1/auth/register` and `/v1/auth/login` (bearer) are removed.
+
+### Account
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/v1/me` | — | `{user: {id, email, name|null, created_at, auth_methods: ["google"|"password"]}, plan: {code: "free"|"pro", expires_at|null}, entitlements: {ads: bool}, quota: {used_today, limit_today}}` |
+| DELETE | `/v1/me` | `{password}` for password accounts; `{confirm_email}` for Google-only accounts | Web session only (desktop → 403 `invalid_request`). Google-only: the session must be ≤ 15 minutes old, else 401 `reauth_required` (web re-runs Google sign-in with `next=/account`). Deletes user, sessions, hand-offs, quota and audit rows. `{}` |
+| GET | `/v1/me/sessions` | — | `{sessions: [{id, kind, created_at, current: bool}]}` |
+| DELETE | `/v1/me/sessions/{id}` | — | Signs that session out (e.g. a lost PC). `{}` |
+
+### Desktop hand-off (sign in through the browser)
+
+1. Desktop: `POST /v1/auth/desktop/begin` (no auth, rate-limited per IP) →
+   `{handle, poll_secret, user_code: "ABCD-2345", login_url: "{WEB_APP_URL}/desktop?handle=<handle>", expires_in: 600, interval: 2}`.
+   The app shows `user_code` and opens `login_url` in the default browser.
+2. Web `/desktop` page (signs in first if needed): `GET /v1/auth/desktop/info?handle=` (web session) →
+   `{user_code, expires_in}`. The page shows the code and asks "Does this code match your AffGrowKit app?".
+3. Web: `POST /v1/auth/desktop/approve {handle}` or `POST /v1/auth/desktop/deny {handle}` (web session) → `{}`.
+4. Desktop polls `POST /v1/auth/desktop/claim {handle, poll_secret}` every `interval` seconds →
+   `{status: "pending"}` | `{status: "done", session_token, user}` (the desktop session is created at this moment
+   and returned once) | `{status: "denied"}` | `{status: "expired"}`.
+
+Stored in SQLite: handle, hash of `poll_secret`, `user_code`, approving user id, status, expiry. No session token is
+stored before claim. Wrong `poll_secret` → `{status: "expired"}`-shaped 404 `not_found`. Hand-offs are single use and
+purged after expiry.
+
+### Plans and entitlements
+
+- Column `plan` (`free` default, `pro`) and `plan_expires_at` (nullable, UTC). A `pro` plan past `plan_expires_at`
+  counts as `free`.
+- Entitlements are computed in one module from the plan. Phase A table: `free` → `{ads: false}`, `pro` → `{ads: true}`.
+- `ads: false` → `POST /v1/google/connect/begin` and every `POST /v1/ads/<command>` return 403 `plan_required`
+  `{feature: "ads"}`. `connect/claim` and `disconnect` stay allowed (so a user can always revoke).
+- Admin CLI: `plan <email>` prints plan; `plan <email> pro [YYYY-MM-DD]`; `plan <email> free`.
+- No payment in phase A: the owner sets plans by hand.
 
 ## Google connection (OAuth hand-off)
 

@@ -12,6 +12,7 @@ you may READ that repo to copy code, never edit it, never import from it.
 | Public site | `website/` | Static HTML/CSS/JS, no build step | Vercel (`affgrowkit.com`) |
 | Gateway | `gateway/` | Python 3.12, FastAPI, SQLite (SQLAlchemy) | Owner's VPS, own Linux user + own DB (`api.affgrowkit.com`) |
 | Desktop app | `desktop/` | Tauri 2 (Rust) + React + TypeScript, SQLite on the user's machine | User's Windows PC |
+| Web app | `webapp/` | Vite + React + TypeScript, static build | Vercel (`app.affgrowkit.com`) — accounts, plans, desktop sign-in approval; catalog later (phase B) |
 
 - **All Google Ads calls go through the gateway.** The desktop app never talks to Google Ads directly and never
   contains the OAuth client secret.
@@ -25,7 +26,9 @@ you may READ that repo to copy code, never edit it, never import from it.
 
 ## Promises already published in `website/privacy.html` — code must keep them
 
-- Scope requested: only `https://www.googleapis.com/auth/adwords`.
+- Scopes requested: `https://www.googleapis.com/auth/adwords` only when the user connects Google Ads (desktop).
+  Web sign-in with Google requests only `openid email profile`; the gateway keeps only Google `sub`, email and name.
+  The two consents are never combined.
 - Token stored on the user's PC, encrypted by Windows (Credential Manager / DPAPI).
 - Gateway logs only: user id, command name, Google Ads customer id, time, success/error. No metrics, no ad text,
   no tokens. Logs deleted after **90 days**.
@@ -35,7 +38,8 @@ you may READ that repo to copy code, never edit it, never import from it.
 
 ## MVP v1 features
 
-1. App account (email + password, on the gateway).
+1. App account, created on the web app (Google sign-in or email + password). Desktop signs in through the browser.
+   Plan `free` / `pro` set by the owner; Ads features need `pro` (phase A, 26/12/2026).
 2. Connect Google Ads (browser consent) → pick account (incl. manager/MCC child) → Disconnect (revokes).
 3. Campaign list with last-30-day cost, clicks, impressions, avg CPC; sync on open and on click.
 4. Keyword CPC lookup (Keyword Planner: volume, low/high bid) for a country.
@@ -47,7 +51,7 @@ you may READ that repo to copy code, never edit it, never import from it.
 10. Profit/loss per campaign (commission − cost), `-` when commission is missing.
 11. Export all local data; delete account.
 
-Not in v1: spy ads, campaign doctor, commission scraping plugin, AI, shared project catalog, teams, billing, Meta.
+Not in v1: spy ads, campaign doctor, commission scraping plugin, AI, shared project catalog (phase B), teams, automatic billing (phase C), Meta.
 
 ## Working rules
 
