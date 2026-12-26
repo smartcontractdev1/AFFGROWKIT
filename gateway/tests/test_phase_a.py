@@ -92,6 +92,7 @@ def test_google_signin_creates_then_finds_by_sub_and_rejects_bad_cases(world):
     world.client.post(
         "/v1/auth/web/register",
         json={"email": "taken@example.com", "password": PASSWORD},
+        headers={"Origin": world.settings.web_app_url},
     )
     _start3, blocked, _query3 = _google(world, _claims(sub="other-sub", email="taken@example.com", name="Other"))
     assert blocked.headers["location"] == "http://127.0.0.1:5174/signin?error=email_exists"
@@ -112,7 +113,9 @@ def test_google_signin_creates_then_finds_by_sub_and_rejects_bad_cases(world):
 
 def test_cookie_flags_origin_and_carrier_are_separate(world, tmp_path):
     created = world.client.post(
-        "/v1/auth/web/register", json={"email": "owner@example.com", "password": PASSWORD}
+        "/v1/auth/web/register",
+        json={"email": "owner@example.com", "password": PASSWORD},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert created.status_code == 200
     assert "session_token" not in created.json()
@@ -145,12 +148,16 @@ def test_cookie_flags_origin_and_carrier_are_separate(world, tmp_path):
     wrong = world.client.post("/v1/auth/logout", headers={"Origin": "https://evil.example"})
     assert wrong.status_code == 403
     assert world.client.get("/v1/me").status_code == 200
-    gone = world.client.post("/v1/auth/logout", headers={"Origin": world.settings.web_app_url})
+    gone = world.client.post(
+        "/v1/auth/logout", headers={"Origin": world.settings.web_app_url}, json={}
+    )
     assert gone.status_code == 200
     assert world.client.get("/v1/me").status_code == 401
 
     logged = world.client.post(
-        "/v1/auth/web/login", json={"email": "owner@example.com", "password": PASSWORD}
+        "/v1/auth/web/login",
+        json={"email": "owner@example.com", "password": PASSWORD},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert logged.status_code == 200
     web_token = world.client.cookies.get("agk_session")
@@ -171,7 +178,11 @@ def test_cookie_flags_origin_and_carrier_are_separate(world, tmp_path):
     )
     app = create_app(load_settings(env), now=world.clock.now, http=world.http, client_factory=lambda *a, **k: world.google)
     client = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(app)
-    secure = client.post("/v1/auth/web/register", json={"email": "s@b.co", "password": PASSWORD})
+    secure = client.post(
+        "/v1/auth/web/register",
+        json={"email": "s@b.co", "password": PASSWORD},
+        headers={"Origin": "https://app.affgrowkit.com"},
+    )
     assert "secure" in _attrs(secure, "agk_session")
     assert "httponly" in _attrs(secure, "agk_session")
 
@@ -179,7 +190,9 @@ def test_cookie_flags_origin_and_carrier_are_separate(world, tmp_path):
 def test_desktop_handoff_approve_deny_expiry_and_wrong_secret(world, tmp_path):
     origin = {"Origin": world.settings.web_app_url}
     assert world.client.post(
-        "/v1/auth/web/register", json={"email": "a@b.co", "password": PASSWORD}
+        "/v1/auth/web/register",
+        json={"email": "a@b.co", "password": PASSWORD},
+        headers=origin,
     ).status_code == 200
     begun = world.client.post("/v1/auth/desktop/begin")
     assert begun.status_code == 200
@@ -422,10 +435,14 @@ def test_signin_exchange_does_not_log_tokens(world, caplog):
 def test_google_only_login_matches_wrong_password(world):
     _google(world, _claims())
     wrong = world.client.post(
-        "/v1/auth/web/login", json={"email": "ada@example.com", "password": PASSWORD}
+        "/v1/auth/web/login",
+        json={"email": "ada@example.com", "password": PASSWORD},
+        headers={"Origin": world.settings.web_app_url},
     )
     missing = world.client.post(
-        "/v1/auth/web/login", json={"email": "no@example.com", "password": PASSWORD}
+        "/v1/auth/web/login",
+        json={"email": "no@example.com", "password": PASSWORD},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert wrong.status_code == 401
     assert wrong.json()["error"]["message"] == missing.json()["error"]["message"]

@@ -41,6 +41,10 @@ Admin, from the same directory:
 
 `plan` with only the email prints the stored plan. `pro` sets the plan; the date is optional and is stored as 00:00:00 UTC on that day. After that instant the plan counts as `free`. `free` clears the expiry. There is no payment in this phase.
 
+## Known limits (phase A)
+
+Email addresses of password accounts are not verified yet, so a password account can be created with someone else's email. Google sign-in with that email then gets `email_exists` (no takeover, but the real owner is blocked until support removes it).
+
 ## Tests
 
 No live Google calls. The Google client is replaced in tests.
@@ -63,7 +67,7 @@ cd gateway
 | `DAILY_QUOTA_DEFAULT` | Google operations per user per UTC day, unless admin set a per-user limit |
 | `RATE_LIMIT_PER_MINUTE` | Ads commands per user per rolling minute |
 | `LOGIN_LIMIT_PER_EMAIL` | Sign-in attempts per email per window |
-| `LOGIN_LIMIT_PER_IP` | Sign-in attempts per IP per window. Desktop `begin` uses this same per-IP cap and window |
+| `LOGIN_LIMIT_PER_IP` | Sign-in attempts per IP per window. Desktop `begin` and web register use this same per-IP cap and window |
 | `LOGIN_WINDOW_SECONDS` | Length of the sign-in window |
 
 There is no developer token. Google retired developer tokens on 09/09/2026. Access belongs to the Cloud project. This service pins `google-ads` 35.2.0 and builds the client with `client_id`, `client_secret`, `refresh_token`, and `use_proto_plus` only, API version `v26`. `GoogleAdsClient.load_from_dict` accepts that dict. `developer_token` stays `None`, and the library's metadata interceptor adds the `developer-token` header only when the value is present.

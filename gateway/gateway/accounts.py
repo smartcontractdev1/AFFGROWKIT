@@ -42,6 +42,8 @@ from gateway.security import (
 KIND_WEB = "web"
 KIND_DESKTOP = "desktop"
 DESKTOP_BEGIN_MARKER = "desktop-begin"
+REGISTER_IP_MARKER = "web-register"
+_IP_COUNTER_MARKERS = (DESKTOP_BEGIN_MARKER, REGISTER_IP_MARKER)
 DESKTOP_TTL_SECONDS = 600
 DESKTOP_INTERVAL_SECONDS = 2
 DELETE_FRESH_SECONDS = 15 * 60
@@ -77,7 +79,8 @@ def profile(db: Session, settings: Settings, user: User, now: datetime) -> dict:
     }
 
 
-def register_web(db: Session, settings: Settings, body: object, now: datetime) -> tuple[dict, str]:
+def register_web(db: Session, settings: Settings, body: object, ip: str, now: datetime) -> tuple[dict, str]:
+    _enforce_register_limit(db, settings, ip, now)
     if not isinstance(body, dict):
         raise invalid_request("Body must be a JSON object.")
     email = normalize_email(body.get("email"))
@@ -362,13 +365,30 @@ def _enforce_login_limit(db: Session, settings: Settings, email: str, ip: str, n
         db.query(LoginAttempt)
         .filter(
             LoginAttempt.ip == ip,
-            LoginAttempt.email != DESKTOP_BEGIN_MARKER,
+            LoginAttempt.email.notin_(_IP_COUNTER_MARKERS),
             LoginAttempt.created_at > window_start,
         )
         .count()
     )
     if by_email >= settings.login_limit_per_email or by_ip >= settings.login_limit_per_ip:
         raise quota_exceeded(settings.login_window_seconds, "Too many sign-in attempts.")
+
+
+def _enforce_register_limit(db: Session, settings: Settings, ip: str, now: datetime) -> None:
+    window_start = now - timedelta(seconds=settings.login_window_seconds)
+    by_ip = (
+        db.query(LoginAttempt)
+        .filter(
+            LoginAttempt.email == REGISTER_IP_MARKER,
+            LoginAttempt.ip == ip,
+            LoginAttempt.created_at > window_start,
+        )
+        .count()
+    )
+    if by_ip >= settings.login_limit_per_ip:
+        raise quota_exceeded(settings.login_window_seconds, "Too many registration attempts.")
+    db.add(LoginAttempt(email=REGISTER_IP_MARKER, ip=ip, created_at=now))
+    db.commit()
 
 
 def _enforce_begin_limit(db: Session, settings: Settings, ip: str, now: datetime) -> None:

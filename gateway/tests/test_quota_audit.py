@@ -80,7 +80,9 @@ def test_locked_user_is_forbidden_and_admin_can_unlock(world, monkeypatch):
     created = register(world)
     assert main(["lock", created["user"]["email"]]) == 0
     logged = world.client.post(
-        "/v1/auth/web/login", json={"email": created["user"]["email"], "password": "correct-horse-battery"}
+        "/v1/auth/web/login",
+        json={"email": created["user"]["email"], "password": "correct-horse-battery"},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert logged.status_code == 403
     assert logged.json()["error"]["code"] == "forbidden_locked"
@@ -89,7 +91,9 @@ def test_locked_user_is_forbidden_and_admin_can_unlock(world, monkeypatch):
     assert blocked.status_code == 403
     assert main(["unlock", created["user"]["email"]]) == 0
     logged = world.client.post(
-        "/v1/auth/web/login", json={"email": created["user"]["email"], "password": "correct-horse-battery"}
+        "/v1/auth/web/login",
+        json={"email": created["user"]["email"], "password": "correct-horse-battery"},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert logged.status_code == 200
 

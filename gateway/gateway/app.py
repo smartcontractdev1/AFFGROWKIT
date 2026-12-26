@@ -191,8 +191,7 @@ def create_app(
         if not cookie:
             raise unauthorized()
         if request.method not in {"GET", "HEAD"}:
-            if request.headers.get("origin") != settings.web_app_url:
-                raise forbidden_invalid("Origin is not allowed.")
+            _require_web_write(request, settings)
         return authenticate(database, settings, cookie, app.state.now(), kind=KIND_WEB)
 
     def require_web(request: Request, database):
@@ -265,16 +264,20 @@ def create_app(
 
     @app.post("/v1/auth/web/register")
     async def register_route(request: Request):
+        _require_web_write(request, settings)
         body = await _json_object(request)
         database = db()
         try:
-            payload, token = register_web(database, settings, body, app.state.now())
+            payload, token = register_web(
+                database, settings, body, _client_ip(request), app.state.now()
+            )
         finally:
             database.close()
         return _json_session(settings, payload, token)
 
     @app.post("/v1/auth/web/login")
     async def login_route(request: Request):
+        _require_web_write(request, settings)
         body = await _json_object(request)
         database = db()
         try:
@@ -556,6 +559,15 @@ def _customer_or_none(body: object) -> str | None:
     if isinstance(body, dict) and isinstance(body.get("customer_id"), str) and body["customer_id"].isdigit():
         return body["customer_id"][:32]
     return None
+
+
+def _require_web_write(request: Request, settings: Settings) -> None:
+    """Cookie writes must come from the web app as JSON, not a cross-site form."""
+    if request.headers.get("origin") != settings.web_app_url:
+        raise forbidden_invalid("Origin is not allowed.")
+    media = request.headers.get("content-type", "")
+    if media.split(";", 1)[0].strip().lower() != "application/json":
+        raise forbidden_invalid("Content-Type must be application/json.")
 
 
 async def _json_object(request: Request):
