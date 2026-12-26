@@ -116,7 +116,7 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
                 name="Winter",
                 status=SimpleNamespace(name="PAUSED"),
                 advertising_channel_type=SimpleNamespace(name="SEARCH"),
-                end_date="2037-12-30",
+                end_date_time="2037-12-30 23:59:59",
             ),
             campaign_budget=SimpleNamespace(amount_micros=5000000),
             segments=SimpleNamespace(date="2026-12-24"),
@@ -129,7 +129,7 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
                 name="Winter",
                 status=SimpleNamespace(name="PAUSED"),
                 advertising_channel_type=SimpleNamespace(name="SEARCH"),
-                end_date="2037-12-30",
+                end_date_time="2037-12-30 23:59:59",
             ),
             campaign_budget=SimpleNamespace(amount_micros=5000000),
             segments=SimpleNamespace(date="2026-12-25"),
@@ -210,7 +210,7 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
     assert dig(network, "target_search_network") is False
     assert dig(network, "target_content_network") is False
     assert dig(network, "target_partner_search_network") is False
-    assert dig(campaign, "end_date") == "2026-12-31"
+    assert dig(campaign, "end_date_time") == "2026-12-31 23:59:59"
     assert dig(campaign, "contains_eu_political_advertising").name == "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"
     for criterion in _many(operations, "campaign_criterion_operation"):
         created_criterion = dig(criterion, "campaign_criterion_operation", "create")
@@ -266,6 +266,9 @@ def test_each_command_maps_the_request_and_paused_campaign(world):
         json={"customer_id": "1234567890", "campaign_id": "55", "end_date": "2027-01-15"},
     )
     assert end.json() == {"campaign_id": "55", "end_date": "2027-01-15"}
+    end_op = [payload for kind, payload in world.google.calls if kind == "mutate_campaigns"][-1][0]
+    assert dig(end_op, "update", "end_date_time") == "2027-01-15 23:59:59"
+    assert dig(end_op, "update_mask", "paths") == ["end_date_time"]
     assert operation_cost("create_search_campaign", _campaign_body()) == 10
 
 
@@ -384,7 +387,7 @@ def test_zero_clicks_keeps_real_zero_cost_and_null_average(world):
                 name="Empty",
                 status=SimpleNamespace(name="PAUSED"),
                 advertising_channel_type=SimpleNamespace(name="SEARCH"),
-                end_date="2026-12-31",
+                end_date_time="2026-12-31 23:59:59",
             ),
             campaign_budget=SimpleNamespace(amount_micros=1000),
             segments=SimpleNamespace(date="2026-12-25"),

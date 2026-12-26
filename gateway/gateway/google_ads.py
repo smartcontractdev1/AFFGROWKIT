@@ -166,8 +166,15 @@ def _is_unusable_customer(exc: Exception) -> bool:
     return False
 
 
+def _end_of_day(date_text: str) -> str:
+    """v26 renamed campaign.end_date to end_date_time; 23:59:59 = daily granularity."""
+    return f"{date_text} 23:59:59"
+
+
 def _end_date(value) -> str | None:
-    text = str(value or "").strip()
+    # v26 returns end_date_time "yyyy-MM-dd HH:mm:ss" in the account time zone; the
+    # contract exposes the date only.
+    text = str(value or "").strip()[:10]
     if not text or text == _NO_END:
         return None
     return text
@@ -178,7 +185,7 @@ def campaign_report(client, customer_id: str, days: int, today: datetime) -> dic
     start = end - timedelta(days=days - 1)
     query = f"""
         SELECT customer.currency_code, campaign.id, campaign.name, campaign.status,
-               campaign.advertising_channel_type, campaign.end_date,
+               campaign.advertising_channel_type, campaign.end_date_time,
                campaign_budget.amount_micros, segments.date,
                metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.average_cpc
         FROM campaign
@@ -199,7 +206,7 @@ def campaign_report(client, customer_id: str, days: int, today: datetime) -> dic
                 "status": _enum_name(campaign.status),
                 "channel": _enum_name(campaign.advertising_channel_type),
                 "daily_budget_micros": _missing_number(getattr(row.campaign_budget, "amount_micros", None)),
-                "end_date": _end_date(getattr(campaign, "end_date", None)),
+                "end_date": _end_date(getattr(campaign, "end_date_time", None)),
                 "daily": [],
             }
             grouped[cid] = bucket
@@ -343,7 +350,7 @@ def create_search_campaign(client, customer_id: str, body: dict) -> dict:
     campaign.advertising_channel_type = _enum(client, "AdvertisingChannelTypeEnum", "SEARCH")
     campaign.status = _enum(client, "CampaignStatusEnum", "PAUSED")
     campaign.campaign_budget = budget_resource
-    campaign.end_date = body["end_date"]
+    campaign.end_date_time = _end_of_day(body["end_date"])
     _maximize_clicks(campaign, body.get("max_cpc_micros"))
     campaign.network_settings.target_google_search = True
     campaign.network_settings.target_search_network = False
@@ -456,8 +463,8 @@ def set_end_date(client, customer_id: str, campaign_id: str, end_date: str) -> d
     operation = client.get_type("CampaignOperation")
     campaign = operation.update
     campaign.resource_name = service.campaign_path(customer_id, campaign_id)
-    campaign.end_date = end_date
-    operation.update_mask.paths.append("end_date")
+    campaign.end_date_time = _end_of_day(end_date)
+    operation.update_mask.paths.append("end_date_time")
     service.mutate_campaigns(customer_id=customer_id, operations=[operation])
     return {"campaign_id": campaign_id, "end_date": end_date}
 
