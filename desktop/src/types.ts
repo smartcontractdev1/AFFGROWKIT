@@ -66,7 +66,10 @@ export type Snapshot = {
   period_end?: string;
   last_sync: string | null;
   notice: AppError | null;
-  quota: { used_today: number; limit_today: number } | null;
+  quota: { used_today: number | null; limit_today: number | null } | null;
+  plan: { code: "free" | "pro"; expires_at: string | null };
+  entitlements: { ads: boolean };
+  web_app_url: string;
 };
 export type Run = <T = Snapshot>(
   action: string,

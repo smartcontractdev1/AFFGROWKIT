@@ -51,6 +51,9 @@ function dashboard(campaigns: Campaign[]) {
     last_sync: null,
     notice: null,
     quota: null,
+    plan: { code: "pro", expires_at: null },
+    entitlements: { ads: true },
+    web_app_url: "https://app.affgrowkit.com",
   };
   render(
     <Campaigns

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useWorkspace } from "./state";
 import { Brand, ErrorBanner, Icon, Skeleton } from "./ui";
-import { Auth, Connect } from "./screens-account";
+import { Auth, Connect, AdsLocked } from "./screens-account";
 import { Campaigns, CampaignDetail } from "./screens-campaigns";
 import { Projects, Keywords, CreateCampaign } from "./screens-tools";
 import { Commissions, Settings } from "./screens-data";
@@ -168,7 +168,15 @@ export default function App() {
             />
           )}
           <div aria-busy={busy}>
-            {screen === "Campaigns" ? (
+            {!s.entitlements.ads &&
+            [
+              "Campaigns",
+              "Keyword lookup",
+              "Create campaign",
+              "Connect Google Ads",
+            ].includes(screen) ? (
+              <AdsLocked run={run} />
+            ) : screen === "Campaigns" ? (
               selected ? (
                 <CampaignDetail
                   key={selected.campaign_id}

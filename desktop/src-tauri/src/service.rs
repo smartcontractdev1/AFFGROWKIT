@@ -63,6 +63,24 @@ struct Pending {
     handle: Zeroizing<String>,
     expires: Instant,
 }
+struct DesktopPending {
+    handle: Zeroizing<String>,
+    poll_secret: Zeroizing<String>,
+    expires: Instant,
+}
+pub type BrowserOpener = Box<dyn Fn(&str) -> Result<()> + Send>;
+pub fn web_app_url(gateway: &str) -> &'static str {
+    if reqwest::Url::parse(gateway)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .map(|h| matches!(h.as_str(), "localhost" | "127.0.0.1" | "[::1]"))
+        .unwrap_or(false)
+    {
+        "http://127.0.0.1:5174"
+    } else {
+        "https://app.affgrowkit.com"
+    }
+}
 struct Preview {
     customer: String,
     rows: Vec<ImportRow>,
@@ -80,9 +98,14 @@ pub struct Service {
     scenario: String,
     notice: Option<AppError>,
     quota: Value,
+    plan: Value,
+    entitlements: Value,
+    desktop_pending: Option<DesktopPending>,
+    desktop_session_issued: bool,
+    opener: BrowserOpener,
 }
 impl Service {
-    pub fn new(dir: PathBuf) -> Result<Self> {
+    pub fn new(dir: PathBuf, opener: BrowserOpener) -> Result<Self> {
         fs::create_dir_all(&dir)?;
         let mut config = if dir.join("config.json").exists() {
             serde_json::from_slice::<Config>(&fs::read(dir.join("config.json"))?).map_err(|_| {
@@ -114,6 +137,11 @@ impl Service {
             scenario: "normal".into(),
             notice: None,
             quota: Value::Null,
+            plan: json!({"code":"free","expires_at":null}),
+            entitlements: json!({"ads":false}),
+            desktop_pending: None,
+            desktop_session_issued: false,
+            opener,
         })
     }
     fn scope(&self) -> String {
@@ -202,6 +230,9 @@ impl Service {
                 self.vault.delete(&self.google_key()?)?;
             } else if e.code == "unauthorized" {
                 self.vault.delete(&self.session_key())?;
+            } else if e.code == "plan_required" {
+                self.entitlements = json!({"ads":false});
+                self.plan = json!({"code":"free","expires_at":null});
             }
         }
         result
@@ -222,6 +253,7 @@ impl Service {
         Ok(Utc::now().with_timezone(&tz).date_naive())
     }
     fn ads(&mut self, command: &str, mut body: Value) -> Result<Value> {
+        self.require_ads()?;
         if command != "list_accounts" {
             let a = self.account()?;
             body["customer_id"] = json!(a.customer_id);
@@ -238,13 +270,13 @@ impl Service {
         } else {
             None
         };
-        if self.vault.get(&self.session_key())?.is_some() && !self.mock {
+        if self.vault.get(&self.session_key())?.is_some() {
             match self.call("GET", "/v1/me", json!({}), false) {
                 Ok(v) => {
                     self.user = Some(parse_user(&v["user"])?);
                     self.config.last_user = self.user.clone();
                     self.config.last_scope = self.scope();
-                    self.quota = v["quota"].clone();
+                    self.apply_account(&v)?;
                     self.save_config()?;
                 }
                 Err(e) => {
@@ -258,6 +290,9 @@ impl Service {
     pub fn snapshot(&self) -> Result<Value> {
         let signed = self.user.is_some() && self.vault.get(&self.session_key())?.is_some();
         let mut out = json!({"signed_in":signed,"user":self.user,"mock":self.mock,"scenario":self.scenario,"gateway_url":self.config.gateway_url,"google_connected":false,"selection":null,"campaigns":[],"projects":[],"commissions":[],"brake_days":3,"period_days":30,"last_sync":null,"notice":self.notice,"quota":self.quota});
+        out["plan"] = self.plan.clone();
+        out["entitlements"] = self.entitlements.clone();
+        out["web_app_url"] = json!(web_app_url(&self.config.gateway_url));
         if self.user.is_none() {
             return Ok(out);
         }
@@ -294,63 +329,143 @@ impl Service {
     }
     pub fn execute(&mut self, action: &str, p: Value) -> Result<Value> {
         self.notice = None;
+        if [
+            "google_begin",
+            "accounts",
+            "select_account",
+            "sync",
+            "keyword_metrics",
+            "campaign_status",
+            "campaign_budget",
+            "create_campaign",
+            "link_brake",
+        ]
+        .contains(&action)
+        {
+            self.require_ads()?;
+        }
         match action {
             "snapshot" => self.snapshot(),
-            "auth" => {
-                let email = p["email"].as_str().unwrap_or("").trim();
-                let password = Zeroizing::new(p["password"].as_str().unwrap_or("").to_owned());
-                let register = p["register"].as_bool().unwrap_or(false);
-                if !email.contains('@')
-                    || email.len() > 254
-                    || password.is_empty()
-                    || (register && password.chars().count() < 10)
-                {
-                    return Err(AppError::invalid("Enter a valid email and password (at least 10 characters when registering)."));
-                }
-                let mut v = self.gateway.request(
+            "refresh_account" => {
+                self.refresh_me()?;
+                self.snapshot()
+            }
+            "desktop_begin" => {
+                self.desktop_pending = None;
+                self.desktop_session_issued = false;
+                let v = self.gateway.request(
                     "POST",
-                    if register {
-                        "/v1/auth/register"
-                    } else {
-                        "/v1/auth/login"
-                    },
-                    json!({"email":email,"password":password.as_str()}),
+                    "/v1/auth/desktop/begin",
+                    json!({}),
                     None,
                     None,
                 )?;
-                let token = Zeroizing::new(
-                    v["session_token"]
-                        .take()
-                        .as_str()
-                        .ok_or_else(|| {
-                            AppError::new(
-                                "invalid_response",
-                                "The gateway did not return a session.",
-                            )
-                        })?
-                        .to_owned(),
-                );
-                let user = parse_user(&v["user"])?;
-                self.vault.set(&self.session_key(), &token)?;
-                self.user = Some(user);
-                self.config.last_user = self.user.clone();
-                self.config.last_scope = self.scope();
-                self.save_config()?;
-                self.db()?;
-                self.restore_mock()?;
-                self.snapshot()
+                let handle = field(&v, "handle")?;
+                let url = field(&v, "login_url")?;
+                validate_login_url(
+                    url,
+                    web_app_url(&self.config.gateway_url),
+                    handle,
+                    self.mock,
+                )?;
+                let ttl = v["expires_in"].as_u64().unwrap_or(600).clamp(1, 600);
+                let interval = v["interval"].as_u64().unwrap_or(2).clamp(1, 30);
+                let code = field(&v, "user_code")?;
+                let secret = field(&v, "poll_secret")?;
+                if code.len() > 32 || code.is_empty() || handle.is_empty() || secret.is_empty() {
+                    return Err(AppError::new(
+                        "invalid_response",
+                        "Missing desktop sign-in details.",
+                    ));
+                }
+                (self.opener)(url)?;
+                self.desktop_pending = Some(DesktopPending {
+                    handle: Zeroizing::new(handle.into()),
+                    poll_secret: Zeroizing::new(secret.into()),
+                    expires: Instant::now() + Timeout::from_secs(ttl),
+                });
+                Ok(
+                    json!({"user_code":code,"expires_in":ttl,"interval":interval,"status":"pending"}),
+                )
+            }
+            "desktop_poll" => {
+                let pending = self
+                    .desktop_pending
+                    .as_ref()
+                    .ok_or_else(|| AppError::invalid("Start a browser sign-in first."))?;
+                if Instant::now() >= pending.expires {
+                    self.desktop_pending = None;
+                    return Ok(json!({"status":"expired"}));
+                }
+                let result = self.gateway.request("POST", "/v1/auth/desktop/claim", json!({"handle":pending.handle.as_str(),"poll_secret":pending.poll_secret.as_str()}), None, None);
+                let mut v = match result {
+                    Ok(v) => v,
+                    Err(e) if e.code == "not_found" => {
+                        self.desktop_pending = None;
+                        return Ok(json!({"status":"expired"}));
+                    }
+                    Err(e) => return Err(e),
+                };
+                match v["status"].as_str().unwrap_or("") {
+                    "pending" => Ok(json!({"status":"pending"})),
+                    "denied" | "expired" => {
+                        self.desktop_pending = None;
+                        Ok(json!({"status":v["status"]}))
+                    }
+                    "done" => {
+                        self.desktop_pending = None;
+                        let token = Zeroizing::new(field(&v, "session_token")?.to_owned());
+                        v["session_token"] = Value::Null;
+                        let user = parse_user(&v["user"])?;
+                        self.vault.set(&self.session_key(), &token)?;
+                        self.desktop_session_issued = true;
+                        self.user = Some(user);
+                        self.config.last_user = self.user.clone();
+                        self.config.last_scope = self.scope();
+                        self.save_config()?;
+                        self.db()?;
+                        self.restore_mock()?;
+                        self.refresh_me()?;
+                        // Public DTO contains no session token, handle or polling secret.
+                        self.snapshot()
+                    }
+                    _ => Err(AppError::new(
+                        "invalid_response",
+                        "Unexpected desktop sign-in status.",
+                    )),
+                }
+            }
+            "desktop_cancel" => {
+                self.desktop_pending = None;
+                // The mutex serializes claim/cancel. If claim just won that race,
+                // revoke its new session and clear the local credential as well.
+                if self.desktop_session_issued {
+                    self.desktop_session_issued = false;
+                    return self.execute("logout", json!({}));
+                }
+                Ok(json!({}))
+            }
+            "account_web" => {
+                (self.opener)(&format!(
+                    "{}/account",
+                    web_app_url(&self.config.gateway_url)
+                ))?;
+                Ok(json!({}))
             }
             "logout" => {
+                self.desktop_session_issued = false;
                 let _ = self.call("POST", "/v1/auth/logout", json!({}), false);
                 self.vault.delete(&self.session_key())?;
                 self.user = None;
                 self.config.last_user = None;
                 self.pending = None;
+                self.desktop_pending = None;
                 self.preview = None;
                 self.save_config()?;
                 self.snapshot()
             }
             "gateway" => {
+                self.desktop_session_issued = false;
                 let base = validate_gateway(p["url"].as_str().unwrap_or(""))?;
                 if base == self.config.gateway_url {
                     return self.snapshot();
@@ -360,6 +475,9 @@ impl Service {
                 self.config.last_user = None;
                 self.config.gateway_url = base.clone();
                 self.pending = None;
+                self.desktop_pending = None;
+                self.plan = json!({"code":"free","expires_at":null});
+                self.entitlements = json!({"ads":false});
                 self.preview = None;
                 self.gateway = if self.mock {
                     Box::new(MockGateway::new())
@@ -391,7 +509,7 @@ impl Service {
                         ));
                     }
                 }
-                open::that(url).map_err(|_|AppError::new("browser_error","Could not open your default browser. Check the Windows default browser setting and try again."))?;
+                (self.opener)(url)?;
                 let ttl = v["expires_in"].as_u64().unwrap_or(300).min(300);
                 self.pending = Some(Pending {
                     handle: Zeroizing::new(
@@ -724,18 +842,13 @@ impl Service {
                 self.snapshot()
             }
             "export" => self.export(),
-            "delete_account" => {
+            "remove_local_data" => {
+                self.desktop_session_issued = false;
                 if p["confirmation"] != "DELETE" {
                     return Err(AppError::invalid(
-                        "Type DELETE to confirm account and local-data deletion.",
+                        "Type DELETE to confirm local-data deletion.",
                     ));
                 }
-                self.call(
-                    "DELETE",
-                    "/v1/me",
-                    json!({"password":field(&p,"password")?}),
-                    false,
-                )?;
                 self.vault.delete(&self.google_key()?)?;
                 self.vault.delete(&self.session_key())?;
                 let path = self.db_path()?;
@@ -748,6 +861,7 @@ impl Service {
                 self.user = None;
                 self.config.last_user = None;
                 self.pending = None;
+                self.desktop_pending = None;
                 self.preview = None;
                 self.save_config()?;
                 self.snapshot()
@@ -766,6 +880,32 @@ impl Service {
     }
     fn brake_days(&self) -> Result<i64> {
         Ok(self.db()?.setting("brake_days", "3")?.parse().unwrap_or(3))
+    }
+    fn require_ads(&self) -> Result<()> {
+        if self.entitlements["ads"] != true {
+            return Err(crate::gateway::safe_error("plan_required", None));
+        }
+        Ok(())
+    }
+    fn refresh_me(&mut self) -> Result<()> {
+        let v = self.call("GET", "/v1/me", json!({}), false)?;
+        self.apply_account(&v)
+    }
+    fn apply_account(&mut self, v: &Value) -> Result<()> {
+        let code = field(&v["plan"], "code")?;
+        let ads = v["entitlements"]["ads"]
+            .as_bool()
+            .ok_or_else(|| AppError::new("invalid_response", "Missing plan entitlements."))?;
+        if !["free", "pro"].contains(&code) || (code == "free" && ads) {
+            return Err(AppError::new(
+                "invalid_response",
+                "Invalid plan entitlements.",
+            ));
+        }
+        self.plan = json!({"code":code,"expires_at":v["plan"]["expires_at"].as_str()});
+        self.entitlements = json!({"ads":ads});
+        self.quota = json!({"used_today":v["quota"]["used_today"].as_u64(),"limit_today":v["quota"]["limit_today"].as_u64()});
+        Ok(())
     }
     fn sync(&mut self, days: i64) -> Result<Value> {
         if !(1..=90).contains(&days) {
@@ -914,6 +1054,26 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str()
         .ok_or_else(|| AppError::invalid("A required field is missing."))
 }
+fn validate_login_url(raw: &str, web_origin: &str, handle: &str, mock: bool) -> Result<()> {
+    if mock && raw == "about:blank" {
+        return Ok(());
+    }
+    let url = reqwest::Url::parse(raw)
+        .map_err(|_| AppError::new("invalid_response", "Invalid browser sign-in URL."))?;
+    if url.origin().ascii_serialization() != web_origin
+        || url.path() != "/desktop"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.query_pairs().collect::<Vec<_>>() != vec![("handle".into(), handle.into())]
+    {
+        return Err(AppError::new(
+            "invalid_response",
+            "The gateway returned an unexpected browser sign-in URL.",
+        ));
+    }
+    Ok(())
+}
 fn parse_user(v: &Value) -> Result<User> {
     let id = if let Some(id) = v["id"].as_str() {
         id.into()
@@ -947,6 +1107,8 @@ mod tests {
         }
     }
     fn service(dir: PathBuf) -> Service {
+        let mut gateway = MockGateway::new();
+        gateway.pro = true;
         Service {
             dir,
             config: Config {
@@ -955,7 +1117,7 @@ mod tests {
                 last_scope: String::new(),
             },
             user: None,
-            gateway: Box::new(MockGateway::new()),
+            gateway: Box::new(gateway),
             vault: Box::new(MemoryVault(BTreeMap::new())),
             pending: None,
             preview: None,
@@ -963,29 +1125,34 @@ mod tests {
             scenario: "normal".into(),
             notice: None,
             quota: Value::Null,
+            plan: json!({"code":"free","expires_at":null}),
+            entitlements: json!({"ads":false}),
+            desktop_pending: None,
+            desktop_session_issued: false,
+            opener: Box::new(|_| Ok(())),
         }
+    }
+    fn login(s: &mut Service, email: &str) -> Value {
+        let mut gateway = MockGateway::new();
+        gateway.email = email.into();
+        gateway.pro = true;
+        s.gateway = Box::new(gateway);
+        s.execute("desktop_begin", json!({})).unwrap();
+        std::thread::sleep(Timeout::from_millis(2050));
+        s.execute("desktop_poll", json!({})).unwrap()
     }
     #[test]
     fn auth_dto_has_no_tokens_and_workspaces_are_isolated() {
         let d = tempfile::tempdir().unwrap();
         let mut s = service(d.path().into());
-        let v = s
-            .execute(
-                "auth",
-                json!({"email":"one@example.test","password":"password-long"}),
-            )
-            .unwrap();
+        let v = login(&mut s, "one@example.test");
         assert!(v["signed_in"].as_bool().unwrap());
         assert!(!v.to_string().contains("token"));
         s.execute("save_project", json!({"name":"Private project"}))
             .unwrap();
         let path = s.db_path().unwrap();
         s.execute("logout", json!({})).unwrap();
-        s.execute(
-            "auth",
-            json!({"email":"two@example.test","password":"password-long"}),
-        )
-        .unwrap();
+        login(&mut s, "two@example.test");
         assert_ne!(path, s.db_path().unwrap());
         assert_eq!(
             s.snapshot().unwrap()["projects"].as_array().unwrap().len(),
@@ -997,11 +1164,7 @@ mod tests {
     }
     fn connected(dir: PathBuf) -> Service {
         let mut s = service(dir);
-        s.execute(
-            "auth",
-            json!({"email":"demo@example.test","password":"password-long"}),
-        )
-        .unwrap();
+        login(&mut s, "demo@example.test");
         s.vault
             .set(&s.google_key().unwrap(), "mock-google-value")
             .unwrap();
@@ -1144,16 +1307,10 @@ mod tests {
             .unwrap();
         let path = s.db_path().unwrap();
         assert!(s
-            .execute(
-                "delete_account",
-                json!({"password":"password-long","confirmation":"NO"})
-            )
+            .execute("remove_local_data", json!({"confirmation":"NO"}))
             .is_err());
-        s.execute(
-            "delete_account",
-            json!({"password":"password-long","confirmation":"DELETE"}),
-        )
-        .unwrap();
+        s.execute("remove_local_data", json!({"confirmation":"DELETE"}))
+            .unwrap();
         assert!(!path.exists());
         assert_eq!(s.snapshot().unwrap()["signed_in"], false);
     }
@@ -1174,6 +1331,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let mut s = connected(d.path().into());
         s.config.last_scope = "another-origin-or-mode".into();
+        s.config.gateway_url = "https://another-gateway.test".into();
         s.user = None;
         let out = s.bootstrap().unwrap();
         assert_eq!(out["signed_in"], false);
@@ -1181,14 +1339,121 @@ mod tests {
         assert_eq!(out["campaigns"].as_array().unwrap().len(), 0);
     }
     #[test]
+    fn desktop_handoff_keeps_secrets_in_rust_and_cancel_invalidates_it() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = service(d.path().into());
+        let b = s.execute("desktop_begin", json!({})).unwrap();
+        assert_eq!(b["user_code"], "ABCD-2345");
+        assert!(!b.to_string().contains("poll_secret"));
+        assert!(!b.to_string().contains("handle"));
+        s.execute("desktop_cancel", json!({})).unwrap();
+        assert!(s.execute("desktop_poll", json!({})).is_err());
+    }
+    #[test]
+    fn browser_url_is_bound_to_the_expected_web_origin_and_handle() {
+        assert_eq!(
+            web_app_url("https://api.affgrowkit.com"),
+            "https://app.affgrowkit.com"
+        );
+        assert_eq!(
+            web_app_url("http://127.0.0.1:8787"),
+            "http://127.0.0.1:5174"
+        );
+        let web = "https://app.affgrowkit.com";
+        assert!(validate_login_url(
+            "https://app.affgrowkit.com/desktop?handle=abc",
+            web,
+            "abc",
+            false
+        )
+        .is_ok());
+        for url in [
+            "https://evil.test/desktop?handle=abc",
+            "https://app.affgrowkit.com/account?handle=abc",
+            "https://app.affgrowkit.com/desktop?handle=other",
+            "https://user:password@app.affgrowkit.com/desktop?handle=abc",
+            "https://app.affgrowkit.com/desktop?handle=abc&next=evil",
+        ] {
+            assert!(validate_login_url(url, web, "abc", false).is_err());
+        }
+        assert!(validate_login_url("about:blank", web, "abc", false).is_err());
+    }
+    #[test]
+    fn desktop_terminal_states_clear_secrets_and_do_not_create_sessions() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = service(d.path().into());
+        for terminal in ["denied", "expired"] {
+            s.gateway.scenario(terminal).unwrap();
+            s.execute("desktop_begin", json!({})).unwrap();
+            assert_eq!(
+                s.execute("desktop_poll", json!({})).unwrap()["status"],
+                terminal
+            );
+            assert!(s.desktop_pending.is_none());
+            assert_eq!(s.snapshot().unwrap()["signed_in"], false);
+        }
+        s.gateway.scenario("normal").unwrap();
+        s.execute("desktop_begin", json!({})).unwrap();
+        s.desktop_pending.as_mut().unwrap().expires = Instant::now();
+        assert_eq!(
+            s.execute("desktop_poll", json!({})).unwrap()["status"],
+            "expired"
+        );
+        assert!(s.desktop_pending.is_none());
+    }
+    #[test]
+    fn cancelling_an_inflight_claim_clears_a_just_issued_session() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = service(d.path().into());
+        login(&mut s, "cancel@example.test");
+        s.execute("desktop_cancel", json!({})).unwrap();
+        assert_eq!(s.snapshot().unwrap()["signed_in"], false);
+        assert!(s.vault.get(&s.session_key()).unwrap().is_none());
+    }
+    #[test]
+    fn account_snapshot_allowlists_public_plan_and_quota_fields() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = service(d.path().into());
+        s.apply_account(&json!({"plan":{"code":"pro","expires_at":null,"unexpected":"private-value"},"entitlements":{"ads":true,"unexpected":"private-value"},"quota":{"used_today":null,"limit_today":1500,"unexpected":"private-value"}})).unwrap();
+        let state = s.snapshot().unwrap();
+        assert_eq!(state["plan"]["code"], "pro");
+        assert!(state["quota"]["used_today"].is_null());
+        assert!(!state.to_string().contains("private-value"));
+    }
+    #[test]
+    fn free_plan_blocks_ads_but_preserves_projects_and_local_removal() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = connected(d.path().into());
+        s.entitlements = json!({"ads":false});
+        for action in [
+            "google_begin",
+            "sync",
+            "keyword_metrics",
+            "campaign_status",
+            "campaign_budget",
+            "create_campaign",
+            "link_brake",
+        ] {
+            assert_eq!(
+                s.execute(action, json!({})).unwrap_err().code,
+                "plan_required"
+            );
+        }
+        assert!(s
+            .execute("save_project", json!({"name":"Free workspace"}))
+            .is_ok());
+        let path = s.db_path().unwrap();
+        s.execute("remove_local_data", json!({"confirmation":"DELETE"}))
+            .unwrap();
+        assert!(!path.exists());
+        assert_eq!(s.snapshot().unwrap()["signed_in"], false);
+        assert!(s.execute("auth", json!({})).is_err());
+    }
+    #[test]
     fn oauth_claim_never_returns_credentials_to_ipc() {
         let d = tempfile::tempdir().unwrap();
         let mut s = service(d.path().into());
-        s.execute(
-            "auth",
-            json!({"email":"oauth@example.test","password":"password-long"}),
-        )
-        .unwrap();
+        login(&mut s, "oauth@example.test");
         for scenario in ["denied", "expired", "normal"] {
             s.gateway.scenario(scenario).unwrap();
             let v = s

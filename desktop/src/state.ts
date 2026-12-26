@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { AppError, Snapshot, Run } from "./types";
 function normalize(e: unknown): AppError {
@@ -10,6 +10,7 @@ function normalize(e: unknown): AppError {
       };
 }
 export function useWorkspace() {
+  const authGeneration = useRef(0);
   const [s, setS] = useState<Snapshot | null>(null),
     [error, setError] = useState<AppError | null>(null),
     [busy, setBusy] = useState(false),
@@ -20,14 +21,29 @@ export function useWorkspace() {
       payload: Record<string, unknown> = {},
       quiet = false,
     ): Promise<T | undefined> => {
+      if (
+        [
+          "desktop_begin",
+          "desktop_cancel",
+          "gateway",
+          "logout",
+          "remove_local_data",
+        ].includes(action)
+      )
+        authGeneration.current++;
+      const generation = authGeneration.current;
       if (!quiet) setBusy(true);
       setError(null);
       try {
         const out = await invoke<T>("execute", { action, payload });
+        if (action === "desktop_poll" && generation !== authGeneration.current)
+          return undefined;
         if (out && typeof out === "object" && "signed_in" in out)
           setS(out as unknown as Snapshot);
         return out;
       } catch (e) {
+        if (action === "desktop_poll" && generation !== authGeneration.current)
+          return undefined;
         const normalized = normalize(e);
         if (normalized.code === "cancelled") return undefined;
         setError(normalized);
@@ -55,7 +71,12 @@ export function useWorkspace() {
         if (!alive) return;
         setS(state);
         setLoading(false);
-        if (state.signed_in && state.google_connected && state.selection) {
+        if (
+          state.signed_in &&
+          state.entitlements.ads &&
+          state.google_connected &&
+          state.selection
+        ) {
           await run("sync", { days: state.period_days });
         }
       })

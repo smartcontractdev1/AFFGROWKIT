@@ -5,7 +5,7 @@ Static site for affgrowkit.com. Plain HTML/CSS, no JavaScript, dependencies or b
 ## Files and design
 
 - `index.html`: product story, illustrative desktop preview, features, Google Ads connection, privacy and native FAQ controls.
-- `privacy.html`, `terms.html`: legal content; wording, sections, dates and numbers are unchanged by the redesign.
+- `privacy.html`, `terms.html`: legal content. Privacy was updated on December 26, 2026 for Phase A web account/plan management, Google identity scopes separate from Ads, necessary cookies, sessions and web account deletion. Terms remain unchanged.
 - `assets/tokens.css`: shared palette, profit/loss colours, system font stacks, type and spacing scales, radii and shadows.
 - `style.css`: responsive components used by all three pages.
 - `assets/favicon.svg`: original brand mark. All other visuals are inline SVG or HTML/CSS; no external assets or fonts.
