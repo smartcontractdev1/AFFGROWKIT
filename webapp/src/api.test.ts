@@ -2,6 +2,21 @@ import { describe, it, expect, vi } from "vitest";
 import { ApiClient, ApiError } from "./api";
 import { safeNext, guardRoute } from "./routes";
 describe("cookie API client", () => {
+  it("default fetcher is not called with the client as `this` (browser Illegal invocation)", async () => {
+    const original = globalThis.fetch;
+    const strict = vi.fn(function (this: unknown) {
+      if (this !== undefined && this !== globalThis)
+        throw new TypeError("Illegal invocation");
+      return Promise.resolve(new Response("{}"));
+    });
+    globalThis.fetch = strict as unknown as typeof fetch;
+    try {
+      await new ApiClient("https://api.affgrowkit.com").get("/v1/me");
+      expect(strict).toHaveBeenCalledOnce();
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
   it("includes credentials on reads and mutations, without a bearer", async () => {
     const fetcher = vi
       .fn()

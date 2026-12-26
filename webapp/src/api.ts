@@ -41,7 +41,9 @@ export class ApiError extends Error {
 export class ApiClient {
   constructor(
     public base: string,
-    private fetcher: typeof fetch = fetch,
+    // Bound to globalThis: browsers throw "Illegal invocation" when fetch is
+    // called as a method of another object (this.fetcher(...)).
+    private fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
   ) {}
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     if (this.base === "mock") return mockRequest(method, path, body) as T;
