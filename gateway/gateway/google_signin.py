@@ -64,8 +64,15 @@ def exchange_signin_code(settings: Settings, http: OAuthHttp, *, code: str, veri
     return token
 
 
+CLOCK_SKEW_SECONDS = 60
+
+
 def verify_google_id_token(token: str, client_id: str) -> dict:
-    claims = id_token.verify_oauth2_token(token, google_requests.Request(), client_id)
+    # Without a skew allowance a server clock a few seconds behind Google rejects every
+    # fresh token as "used too early" (seen on the owner's PC, 7 s behind).
+    claims = id_token.verify_oauth2_token(
+        token, google_requests.Request(), client_id, clock_skew_in_seconds=CLOCK_SKEW_SECONDS
+    )
     if not isinstance(claims, dict):
         raise ValueError("google_signin_bad_token")
     return claims

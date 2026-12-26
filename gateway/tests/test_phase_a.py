@@ -446,3 +446,19 @@ def test_google_only_login_matches_wrong_password(world):
     )
     assert wrong.status_code == 401
     assert wrong.json()["error"]["message"] == missing.json()["error"]["message"]
+
+
+def test_id_token_verify_allows_clock_skew(monkeypatch):
+    """A gateway clock a few seconds behind Google must not reject fresh tokens."""
+    from gateway import google_signin
+
+    seen = {}
+
+    def fake_verify(token, request, audience, **kwargs):
+        seen.update(kwargs, audience=audience)
+        return {"sub": "1", "email": "a@example.com", "email_verified": True}
+
+    monkeypatch.setattr(google_signin.id_token, "verify_oauth2_token", fake_verify)
+    google_signin.verify_google_id_token("t", "client-id")
+    assert seen["audience"] == "client-id"
+    assert seen["clock_skew_in_seconds"] >= 30

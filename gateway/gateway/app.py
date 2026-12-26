@@ -224,11 +224,11 @@ def create_app(
         opened = unseal_state(settings, request.cookies.get(STATE_COOKIE, ""), app.state.now())
         state = request.query_params.get("state", "")
         if opened is None or not _same_secret(opened["state"], state):
-            logger.info("google_signin outcome=failed")
+            logger.warning("google_signin outcome=failed reason=state")
             return _signin_error(settings, "google_failed")
         code = request.query_params.get("code", "")
         if request.query_params.get("error") or not code:
-            logger.info("google_signin outcome=failed")
+            logger.warning("google_signin outcome=failed reason=google_denied_or_no_code")
             return _signin_error(settings, "google_failed")
         try:
             raw_token = app.state.signin_exchange(
@@ -239,11 +239,11 @@ def create_app(
             if not signin_failure(exc):
                 logger.error("unhandled %s", type(exc).__name__)
                 return _signin_error(settings, "google_failed")
-            logger.info("google_signin outcome=failed")
+            logger.warning("google_signin outcome=failed reason=%s", type(exc).__name__)
             return _signin_error(settings, "google_failed")
         identity = identity_from_claims(claims)
         if identity is None:
-            logger.info("google_signin outcome=failed")
+            logger.warning("google_signin outcome=failed reason=identity")
             return _signin_error(settings, "google_failed")
         sub, email, name = identity
         database = db()
@@ -257,7 +257,7 @@ def create_app(
             logger.info("google_signin outcome=email_exists")
             return _signin_error(settings, "email_exists")
         if outcome != "session" or not token:
-            logger.info("google_signin outcome=failed")
+            logger.warning("google_signin outcome=failed reason=%s", outcome)
             return _signin_error(settings, "google_failed")
         logger.info("google_signin outcome=ok")
         return _signin_success(settings, token, opened["next"])
