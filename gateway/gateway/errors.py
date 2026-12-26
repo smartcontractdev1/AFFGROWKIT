@@ -30,6 +30,28 @@ def invalid_request(message: str) -> ApiError:
     return ApiError(400, "invalid_request", message)
 
 
+def forbidden_invalid(message: str) -> ApiError:
+    """403 with code invalid_request. Used for cookie Origin checks and desktop-only refusals."""
+    return ApiError(403, "invalid_request", message)
+
+
+def plan_required(feature: str) -> ApiError:
+    return ApiError(
+        403,
+        "plan_required",
+        "This plan does not include that feature.",
+        detail={"feature": feature},
+    )
+
+
+def reauth_required() -> ApiError:
+    return ApiError(401, "reauth_required", "Sign in again before deleting this account.")
+
+
+def conflict(message: str) -> ApiError:
+    return ApiError(409, "conflict", message)
+
+
 def google_auth_revoked() -> ApiError:
     return ApiError(
         401,

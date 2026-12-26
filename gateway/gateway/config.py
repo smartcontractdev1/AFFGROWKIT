@@ -20,6 +20,7 @@ REQUIRED = (
     "LOGIN_LIMIT_PER_EMAIL",
     "LOGIN_LIMIT_PER_IP",
     "LOGIN_WINDOW_SECONDS",
+    "WEB_APP_URL",
 )
 
 
@@ -78,10 +79,15 @@ class Settings:
     login_limit_per_email: int
     login_limit_per_ip: int
     login_window_seconds: int
+    web_app_url: str
 
     @property
     def oauth_redirect_uri(self) -> str:
         return self.gateway_base_url.rstrip("/") + "/v1/google/callback"
+
+    @property
+    def google_signin_redirect_uri(self) -> str:
+        return self.gateway_base_url.rstrip("/") + "/v1/auth/google/callback"
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -93,6 +99,7 @@ def load_settings(path: Path | None = None) -> Settings:
     base = values["GATEWAY_BASE_URL"].strip().rstrip("/")
     if not (base.startswith("http://") or base.startswith("https://")):
         raise ConfigError("GATEWAY_BASE_URL in gateway/.env must be an http(s) URL.")
+    web_app = _origin(values["WEB_APP_URL"], "WEB_APP_URL")
     return Settings(
         google_oauth_client_id=values["GOOGLE_OAUTH_CLIENT_ID"].strip(),
         google_oauth_client_secret=values["GOOGLE_OAUTH_CLIENT_SECRET"].strip(),
@@ -104,4 +111,23 @@ def load_settings(path: Path | None = None) -> Settings:
         login_limit_per_email=_positive_int(values, "LOGIN_LIMIT_PER_EMAIL"),
         login_limit_per_ip=_positive_int(values, "LOGIN_LIMIT_PER_IP"),
         login_window_seconds=_positive_int(values, "LOGIN_WINDOW_SECONDS"),
+        web_app_url=web_app,
     )
+
+
+def _origin(raw: str, key: str) -> str:
+    from urllib.parse import urlsplit
+
+    cleaned = raw.strip()
+    parts = urlsplit(cleaned)
+    if (
+        parts.scheme not in {"http", "https"}
+        or not parts.netloc
+        or parts.path not in {"", "/"}
+        or parts.query
+        or parts.fragment
+        or parts.username
+        or parts.password
+    ):
+        raise ConfigError(f"{key} in gateway/.env must be an http(s) origin with no path.")
+    return f"{parts.scheme}://{parts.netloc}"

@@ -20,7 +20,11 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(512))
+    password_hash: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    plan: Mapped[str] = mapped_column(String(16), default="free")
+    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
     daily_quota_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -32,6 +36,21 @@ class SessionToken(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DesktopHandoff(Base):
+    """Browser sign-in for the desktop app. poll_secret is stored only as a hash."""
+
+    __tablename__ = "desktop_handoffs"
+
+    handle: Mapped[str] = mapped_column(String(128), primary_key=True)
+    poll_secret_hash: Mapped[str] = mapped_column(String(64))
+    user_code: Mapped[str] = mapped_column(String(9))
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(16))
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 

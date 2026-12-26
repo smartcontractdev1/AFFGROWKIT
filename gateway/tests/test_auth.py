@@ -4,6 +4,10 @@ from gateway.security import SESSION_DAYS
 from tests.conftest import PASSWORD, auth, register
 
 
+def _web(world) -> dict[str, str]:
+    return {"Origin": world.settings.web_app_url}
+
+
 def test_register_login_me_and_hashes_are_not_the_raw_secrets(world):
     created = register(world)
     blob = world.db_path.read_bytes()
@@ -17,27 +21,49 @@ def test_register_login_me_and_hashes_are_not_the_raw_secrets(world):
     assert "T" in body["user"]["created_at"]
 
     logged = world.client.post(
-        "/v1/auth/login", json={"email": "Owner@Example.com", "password": PASSWORD}
+        "/v1/auth/web/login",
+        json={"email": "Owner@Example.com", "password": PASSWORD},
+        headers=_web(world),
     )
     assert logged.status_code == 200
+    assert "session_token" not in logged.json()
     assert logged.json()["user"]["id"] == created["user"]["id"]
+    removed = world.client.post(
+        "/v1/auth/register", json={"email": "new@example.com", "password": PASSWORD}
+    )
+    assert removed.status_code == 404
+    assert world.client.post(
+        "/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}
+    ).status_code == 404
 
 
 def test_register_rejects_short_password_and_duplicate_email(world):
-    short = world.client.post("/v1/auth/register", json={"email": "a@b.co", "password": "short"})
+    short = world.client.post(
+        "/v1/auth/web/register",
+        json={"email": "a@b.co", "password": "short"},
+        headers=_web(world),
+    )
     assert short.status_code == 400
     assert short.json()["error"]["code"] == "invalid_request"
     register(world, "a@b.co")
-    again = world.client.post("/v1/auth/register", json={"email": "a@b.co", "password": PASSWORD})
-    assert again.status_code == 400
-    assert again.json()["error"]["code"] == "invalid_request"
+    again = world.client.post(
+        "/v1/auth/web/register",
+        json={"email": "a@b.co", "password": PASSWORD},
+        headers=_web(world),
+    )
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "conflict"
 
 
 def test_login_unknown_and_wrong_password_are_unauthorized(world):
     register(world)
-    missing = world.client.post("/v1/auth/login", json={"email": "no@b.co", "password": PASSWORD})
+    missing = world.client.post(
+        "/v1/auth/web/login", json={"email": "no@b.co", "password": PASSWORD}, headers=_web(world)
+    )
     wrong = world.client.post(
-        "/v1/auth/login", json={"email": "owner@example.com", "password": "not-the-password"}
+        "/v1/auth/web/login",
+        json={"email": "owner@example.com", "password": "not-the-password"},
+        headers=_web(world),
     )
     assert missing.status_code == 401
     assert wrong.status_code == 401
@@ -61,21 +87,34 @@ def test_login_is_limited_per_email_and_per_ip(world, tmp_path):
     settings = load_settings(env)
     app = create_app(settings, now=world.clock.now, http=world.http, client_factory=lambda *args: world.google)
     client = app and __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(app)
+    origin = {"Origin": settings.web_app_url}
     for _ in range(2):
-        response = client.post("/v1/auth/login", json={"email": "a@b.co", "password": "wrong-password"})
+        response = client.post(
+            "/v1/auth/web/login",
+            json={"email": "a@b.co", "password": "wrong-password"},
+            headers=origin,
+        )
         assert response.status_code == 401
-    blocked = client.post("/v1/auth/login", json={"email": "a@b.co", "password": PASSWORD})
+    blocked = client.post(
+        "/v1/auth/web/login", json={"email": "a@b.co", "password": PASSWORD}, headers=origin
+    )
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "quota_exceeded"
     assert blocked.json()["error"]["retry_after"] >= 1
 
-    other = client.post("/v1/auth/login", json={"email": "b@b.co", "password": "wrong-password"})
+    other = client.post(
+        "/v1/auth/web/login", json={"email": "b@b.co", "password": "wrong-password"}, headers=origin
+    )
     assert other.status_code == 401
-    ip_blocked = client.post("/v1/auth/login", json={"email": "c@b.co", "password": "wrong-password"})
+    ip_blocked = client.post(
+        "/v1/auth/web/login", json={"email": "c@b.co", "password": "wrong-password"}, headers=origin
+    )
     assert ip_blocked.status_code == 429
 
     world.clock.advance(seconds=61)
-    after = client.post("/v1/auth/login", json={"email": "a@b.co", "password": "wrong-password"})
+    after = client.post(
+        "/v1/auth/web/login", json={"email": "a@b.co", "password": "wrong-password"}, headers=origin
+    )
     assert after.status_code == 401
 
 
@@ -97,20 +136,95 @@ def test_logout_and_delete_account(world):
     assert world.client.get("/v1/me", headers=headers).status_code == 401
 
     logged_in = world.client.post(
-        "/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}
+        "/v1/auth/web/login",
+        json={"email": "owner@example.com", "password": PASSWORD},
+        headers=_web(world),
     )
     assert logged_in.status_code == 200
-    headers = auth(logged_in.json()["session_token"])
-    bad = world.client.request("DELETE", "/v1/me", headers=headers, json={"password": "nope-nope-nope"})
+    web = {"Origin": world.settings.web_app_url}
+    bad = world.client.request(
+        "DELETE", "/v1/me", headers=web, json={"password": "nope-nope-nope"}
+    )
     assert bad.status_code == 401
-    gone = world.client.request("DELETE", "/v1/me", headers=headers, json={"password": PASSWORD})
+    gone = world.client.request("DELETE", "/v1/me", headers=web, json={"password": PASSWORD})
     assert gone.status_code == 200
     assert gone.json() == {}
-    assert world.client.get("/v1/me", headers=headers).status_code == 401
+    assert world.client.get("/v1/me", headers=web).status_code == 401
     again = world.client.post(
-        "/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}
+        "/v1/auth/web/login",
+        json={"email": "owner@example.com", "password": PASSWORD},
+        headers=_web(world),
     )
     assert again.status_code == 401
+
+
+def test_register_and_login_reject_cross_site_form(world):
+    plain = '{"email":"attacker@example.com","password":"correct-horse-battery"}'
+    no_origin = world.client.post(
+        "/v1/auth/web/register",
+        content=plain,
+        headers={"Content-Type": "text/plain"},
+    )
+    assert no_origin.status_code == 403
+    assert no_origin.json()["error"]["code"] == "invalid_request"
+    assert "set-cookie" not in {key.lower() for key in no_origin.headers}
+
+    text = world.client.post(
+        "/v1/auth/web/register",
+        content=plain,
+        headers={"Origin": world.settings.web_app_url, "Content-Type": "text/plain"},
+    )
+    assert text.status_code == 403
+    assert text.json()["error"]["code"] == "invalid_request"
+    login = world.client.post(
+        "/v1/auth/web/login",
+        content=plain,
+        headers={"Origin": world.settings.web_app_url, "Content-Type": "text/plain"},
+    )
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "invalid_request"
+
+    created = world.client.post(
+        "/v1/auth/web/register",
+        content=plain,
+        headers={"Origin": world.settings.web_app_url, "Content-Type": "application/json; charset=utf-8"},
+    )
+    assert created.status_code == 200
+    assert "agk_session" in created.headers.get("set-cookie", "")
+    stale = world.client.post(
+        "/v1/auth/logout",
+        content="not-json",
+        headers={"Origin": world.settings.web_app_url, "Content-Type": "text/plain"},
+    )
+    assert stale.status_code == 403
+    assert world.client.get("/v1/me").status_code == 200
+
+
+def test_register_is_limited_per_ip(world, tmp_path):
+    from gateway.app import create_app
+    from gateway.config import load_settings
+    from tests.conftest import write_env
+
+    env = tmp_path / "register-limit.env"
+    write_env(env, GATEWAY_DB_PATH=str(tmp_path / "register-limit.db"), LOGIN_LIMIT_PER_IP="2")
+    settings = load_settings(env)
+    app = create_app(settings, now=world.clock.now, http=world.http, client_factory=lambda *a: world.google)
+    client = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(app)
+    origin = {"Origin": settings.web_app_url}
+    first = client.post(
+        "/v1/auth/web/register", json={"email": "a@b.co", "password": PASSWORD}, headers=origin
+    )
+    second = client.post(
+        "/v1/auth/web/register", json={"email": "b@b.co", "password": PASSWORD}, headers=origin
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    blocked = client.post(
+        "/v1/auth/web/register", json={"email": "c@b.co", "password": PASSWORD}, headers=origin
+    )
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "quota_exceeded"
+    assert blocked.json()["error"]["retry_after"] >= 1
 
 
 def test_missing_bearer_is_unauthorized(world):

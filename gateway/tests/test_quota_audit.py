@@ -51,8 +51,8 @@ def test_per_minute_rate_limit(world, tmp_path):
     from fastapi.testclient import TestClient
 
     client = TestClient(app)
-    created = client.post("/v1/auth/register", json={"email": "a@b.co", "password": "correct-horse-battery"})
-    token = created.json()["session_token"]
+    created = register(world, "a@b.co", client=client, app=app)
+    token = created["session_token"]
     headers = {**auth(token), "X-Google-Refresh-Token": "refresh-SHOULD-NOT-LOG-9f3a"}
     for _ in range(2):
         assert client.post(
@@ -80,7 +80,9 @@ def test_locked_user_is_forbidden_and_admin_can_unlock(world, monkeypatch):
     created = register(world)
     assert main(["lock", created["user"]["email"]]) == 0
     logged = world.client.post(
-        "/v1/auth/login", json={"email": created["user"]["email"], "password": "correct-horse-battery"}
+        "/v1/auth/web/login",
+        json={"email": created["user"]["email"], "password": "correct-horse-battery"},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert logged.status_code == 403
     assert logged.json()["error"]["code"] == "forbidden_locked"
@@ -89,7 +91,9 @@ def test_locked_user_is_forbidden_and_admin_can_unlock(world, monkeypatch):
     assert blocked.status_code == 403
     assert main(["unlock", created["user"]["email"]]) == 0
     logged = world.client.post(
-        "/v1/auth/login", json={"email": created["user"]["email"], "password": "correct-horse-battery"}
+        "/v1/auth/web/login",
+        json={"email": created["user"]["email"], "password": "correct-horse-battery"},
+        headers={"Origin": world.settings.web_app_url},
     )
     assert logged.status_code == 200
 
@@ -149,7 +153,10 @@ def test_audit_columns_purge_and_delete(world):
         db.close()
 
     deleted = world.client.request(
-        "DELETE", "/v1/me", headers=auth(token), json={"password": "correct-horse-battery"}
+        "DELETE",
+        "/v1/me",
+        headers={"Origin": world.settings.web_app_url},
+        json={"password": "correct-horse-battery"},
     )
     assert deleted.status_code == 200
     db = world.app.state.session_factory()
