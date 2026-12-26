@@ -85,6 +85,8 @@ def list_accounts(client) -> dict:
     accessible = customer_service.list_accessible_customers()
     accounts: list[dict] = []
     seen: set[str] = set()
+    skipped = 0
+    last_skip: Exception | None = None
 
     def add(row: dict) -> None:
         cid = row["customer_id"]
@@ -100,7 +102,15 @@ def list_accounts(client) -> dict:
                    customer.time_zone, customer.manager
             FROM customer
         """
-        for row in _search(client, customer_id, query):
+        try:
+            rows = list(_search(client, customer_id, query))
+        except Exception as exc:  # noqa: BLE001 — one closed account must not hide the others
+            if not _is_unusable_customer(exc):
+                raise
+            skipped += 1
+            last_skip = exc
+            continue
+        for row in rows:
             customer = row.customer
             is_manager = bool(customer.manager)
             add(
@@ -121,6 +131,7 @@ def list_accounts(client) -> dict:
                        customer_client.manager, customer_client.level
                 FROM customer_client
                 WHERE customer_client.level <= 1
+                  AND customer_client.status = 'ENABLED'
             """
             for child in _search(client, customer_id, child_query):
                 client_row = child.customer_client
@@ -136,7 +147,23 @@ def list_accounts(client) -> dict:
                         "parent_manager_id": customer_id,
                     }
                 )
+    if not accounts and last_skip is not None:
+        raise last_skip
     return {"accounts": accounts}
+
+
+# Accounts the signed-in Google user can see but cannot use (cancelled, suspended,
+# setup never finished, or access removed). Skipped in list_accounts.
+_UNUSABLE_CUSTOMER_MARKERS = ("CUSTOMER_NOT_ENABLED", "USER_PERMISSION_DENIED")
+
+
+def _is_unusable_customer(exc: Exception) -> bool:
+    failure = getattr(exc, "failure", None)
+    for error in getattr(failure, "errors", None) or []:
+        text = str(getattr(error, "error_code", ""))
+        if any(marker in text for marker in _UNUSABLE_CUSTOMER_MARKERS):
+            return True
+    return False
 
 
 def _end_date(value) -> str | None:

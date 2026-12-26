@@ -531,7 +531,7 @@ def create_app(
                 raise
             except Exception as exc:  # noqa: BLE001 — mapped, then re-raised as ApiError
                 mapped = map_google_exception(exc)
-                logger.info("ads_failed command=%s error=%s", command, mapped.code)
+                logger.warning("ads_failed command=%s error=%s detail=%s", command, mapped.code, mapped.extra.get("detail"))
                 _audit(database, user.id, command, parsed.get("customer_id"), app.state.now(), False, mapped.code)
                 raise mapped from None
             _audit(database, user.id, command, parsed.get("customer_id"), app.state.now(), True, None)
