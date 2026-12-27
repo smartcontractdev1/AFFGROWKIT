@@ -5,6 +5,53 @@ import { useWorkspace } from "./state";
 import type { Snapshot } from "./types";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 describe("cached workspace notices", () => {
+  it("clears an error after a later successful action", async () => {
+    const signedOut = {
+      signed_in: false,
+      google_connected: false,
+      entitlements: { ads: false },
+    } as Snapshot;
+    vi.mocked(invoke)
+      .mockReset()
+      .mockResolvedValueOnce(signedOut)
+      .mockRejectedValueOnce({ code: "offline", message: "Unavailable" })
+      .mockResolvedValueOnce(signedOut)
+      .mockResolvedValueOnce(signedOut);
+    const { result } = renderHook(() => useWorkspace());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.run("sync");
+    });
+    expect(result.current.error?.code).toBe("offline");
+    await act(async () => {
+      await result.current.run("snapshot");
+    });
+    expect(result.current.error).toBeNull();
+  });
+  it("keeps an active quota countdown when dismissed on the same screen", async () => {
+    const signedOut = {
+      signed_in: false,
+      google_connected: false,
+      entitlements: { ads: false },
+    } as Snapshot;
+    vi.mocked(invoke)
+      .mockReset()
+      .mockResolvedValueOnce(signedOut)
+      .mockRejectedValueOnce({
+        code: "quota_exceeded",
+        message: "Wait before retrying.",
+        retry_after: 30,
+      })
+      .mockResolvedValueOnce(signedOut);
+    const { result } = renderHook(() => useWorkspace());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.run("sync");
+    });
+    expect(result.current.error?.code).toBe("quota_exceeded");
+    act(() => result.current.dismiss());
+    expect(result.current.error?.code).toBe("quota_exceeded");
+  });
   it("ignores a claim response that arrives after browser sign-in is cancelled", async () => {
     const signedOut = {
       signed_in: false,

@@ -11,6 +11,8 @@ function normalize(e: unknown): AppError {
 }
 export function useWorkspace() {
   const authGeneration = useRef(0);
+  const quotaDeadline = useRef(0);
+  const errorRef = useRef<AppError | null>(null);
   const [s, setS] = useState<Snapshot | null>(null),
     [error, setError] = useState<AppError | null>(null),
     [busy, setBusy] = useState(false),
@@ -33,19 +35,32 @@ export function useWorkspace() {
         authGeneration.current++;
       const generation = authGeneration.current;
       if (!quiet) setBusy(true);
-      setError(null);
+      const quotaActive =
+        errorRef.current?.code === "quota_exceeded" &&
+        quotaDeadline.current > Date.now();
+      if (!quotaActive) {
+        errorRef.current = null;
+        setError(null);
+      }
       try {
         const out = await invoke<T>("execute", { action, payload });
         if (action === "desktop_poll" && generation !== authGeneration.current)
           return undefined;
         if (out && typeof out === "object" && "signed_in" in out)
           setS(out as unknown as Snapshot);
+        errorRef.current = null;
+        setError(null);
+        quotaDeadline.current = 0;
         return out;
       } catch (e) {
         if (action === "desktop_poll" && generation !== authGeneration.current)
           return undefined;
         const normalized = normalize(e);
         if (normalized.code === "cancelled") return undefined;
+        if (normalized.code === "quota_exceeded")
+          quotaDeadline.current =
+            Date.now() + Math.max(0, normalized.retry_after || 0) * 1000;
+        errorRef.current = normalized;
         setError(normalized);
         try {
           setS(
@@ -70,6 +85,9 @@ export function useWorkspace() {
       .then(async (state) => {
         if (!alive) return;
         setS(state);
+        if (state.notice?.code === "quota_exceeded")
+          quotaDeadline.current =
+            Date.now() + Math.max(0, state.notice.retry_after || 0) * 1000;
         setLoading(false);
         if (
           state.signed_in &&
@@ -82,7 +100,9 @@ export function useWorkspace() {
       })
       .catch((e) => {
         if (alive) {
-          setError(normalize(e));
+          const normalized = normalize(e);
+          errorRef.current = normalized;
+          setError(normalized);
           setLoading(false);
         }
       });
@@ -96,8 +116,16 @@ export function useWorkspace() {
     busy,
     loading,
     run,
-    dismiss: () => {
+    dismiss: (force = false) => {
+      if (
+        !force &&
+        (error || s?.notice)?.code === "quota_exceeded" &&
+        quotaDeadline.current > Date.now()
+      )
+        return;
+      errorRef.current = null;
       setError(null);
+      quotaDeadline.current = 0;
       void run("snapshot", {}, true);
     },
   };

@@ -2,6 +2,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App";
 const run = vi.fn();
+const workspace = vi.hoisted(() => ({
+  error: { code: "offline", message: "Cached data is available." } as
+    | { code: string; message: string }
+    | null,
+  dismiss: vi.fn(() => {
+    workspace.error = null;
+  }),
+}));
 vi.mock("./state", () => ({
   useWorkspace: () => ({
     s: {
@@ -32,14 +40,25 @@ vi.mock("./state", () => ({
       quota: null,
     },
     run,
-    error: null,
+    error: workspace.error,
     busy: false,
     loading: false,
-    dismiss: vi.fn(),
+    dismiss: workspace.dismiss,
   }),
 }));
 afterEach(cleanup);
+it("dismisses a stale error when navigating to another screen", () => {
+  workspace.error = { code: "offline", message: "Cached data is available." };
+  workspace.dismiss.mockClear();
+  Element.prototype.scrollTo = vi.fn();
+  render(<App />);
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+  expect(workspace.dismiss).toHaveBeenCalledWith(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 it("locks Ads tools on Free while keeping local projects, commissions and export usable", () => {
+  workspace.error = null;
   Element.prototype.scrollTo = vi.fn();
   render(<App />);
   expect(

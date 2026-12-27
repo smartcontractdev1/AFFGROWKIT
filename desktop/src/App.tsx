@@ -18,6 +18,7 @@ export default function App() {
   const [screen, setScreen] = useState("Campaigns"),
     [detail, setDetail] = useState("");
   const go = (page: string) => {
+    dismiss(true);
     setDetail("");
     setScreen(page);
     document.querySelector("main")?.scrollTo(0, 0);
@@ -205,7 +206,7 @@ export default function App() {
               <Icon name="computer" size={15} />
               Local data · Windows protected credentials
             </span>
-            <span>Private beta · v0.1.0</span>
+            <span>Private beta · v0.1.1</span>
           </footer>
         </main>
       </div>
