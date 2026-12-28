@@ -28,6 +28,8 @@ header.site .brand { display: inline-block; }
 nav { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); }
 nav a { color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
 nav a:hover { color: var(--color-brand); text-decoration: underline; }
+nav a.button.secondary { color: var(--color-ink); }
+nav a.button.secondary:hover { color: var(--color-ink); text-decoration: none; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 48px; padding: var(--space-3) var(--space-5); border: 1px solid var(--color-brand); border-radius: var(--radius-md); color: var(--color-surface); background: var(--color-brand); font-size: var(--text-sm); font-weight: 650; text-decoration: none; }
 .button:hover { color: var(--color-surface); background: var(--color-brand-hover); border-color: var(--color-brand-hover); }
 .button.secondary { color: var(--color-ink); background: transparent; border-color: var(--color-line-strong); }
@@ -166,7 +168,8 @@ footer.site > .wrap > a { display: inline-block; margin-right: var(--space-5); m
   .brand { font-size: var(--text-md); }
   nav { gap: var(--space-4); }
   .site-header nav { width: 100%; justify-content: space-between; }
-  .site-header nav .nav-cta { display: none; }
+  .site-header nav .nav-cta:not(.nav-signin) { display: none; }
+  .site-header nav .nav-signin { min-height: 0; padding: 0; border: 0; background: none; color: var(--color-brand); }
   .hero { padding-top: var(--space-7); }
   .hero .lead { font-size: var(--text-base); }
   .preview-scene { padding: var(--space-3) var(--space-3) 0; }
