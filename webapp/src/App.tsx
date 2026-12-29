@@ -318,7 +318,7 @@ function Home({ me, upgrade }: { me: Me; upgrade: () => void }) {
             Keep projects, commissions and your view of profit together. Your
             business data lives locally on your Windows PC.
           </p>
-          <a className="button" href="https://affgrowkit.com/#download">
+          <a className="button" href="https://affgrowkit.com/download/AffGrowKit_0.1.1_x64-setup.exe">
             Download for Windows <span aria-hidden="true">↓</span>
           </a>
           <small>Windows 10 / 11 · Private beta</small>
