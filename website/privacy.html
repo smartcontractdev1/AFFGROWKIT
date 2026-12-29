@@ -21,7 +21,7 @@
 
   <main class="wrap doc">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: December 26, 2026</p>
+    <p class="updated">Last updated: December 29, 2026</p>
 
     <p>This policy explains what information AffGrowKit (“AffGrowKit”, “we”, “us”) collects, how we use it, where it is stored, and the choices you have. AffGrowKit is operated by T.Q.N., an individual based in Vietnam. Contact: <a href="mailto:privacy@affgrowkit.com">privacy@affgrowkit.com</a>.</p>
 
@@ -56,11 +56,24 @@
       <li>Your Google Ads data and the data you enter are stored in a local database on your computer.</li>
       <li>The Google access token is stored on your computer, encrypted with Windows data protection tied to your Windows user account. The app sends it to the gateway with each request; the gateway uses it only for that request and does not save it.</li>
       <li>The OAuth client secret is kept only on the gateway and is never shipped inside the app.</li>
-      <li>All traffic between the app, the gateway and Google uses HTTPS.</li>
+      <li>All traffic between the app, the gateway and Google uses HTTPS (TLS).</li>
+      <li>Passwords are stored only as salted hashes. The gateway server accepts administrative access only with SSH keys, and only the operator has that access.</li>
+    </ul>
+
+    <h3>Retention</h3>
+    <ul>
+      <li>Google Ads data is kept only in the local database on your computer, until you delete it in the app or remove the app’s data folder. The gateway does not retain it.</li>
+      <li>Your AffGrowKit account (email, plan, sessions) is kept until you delete your account.</li>
+      <li>Gateway operational logs are deleted after 90 days.</li>
     </ul>
 
     <h2>6. Sharing</h2>
-    <p>We do not sell, rent or share your information with third parties. Your Google Ads requests are sent to Google to perform the actions you ask for. We may disclose information if required by law, or to protect the security of the service and its users.</p>
+    <p>We do not sell, rent or share your information, including Google user data, with third parties, and we do not send it to any AI or machine learning service. Your Google Ads requests are sent to Google to perform the actions you ask for. We may disclose information if required by law, or to protect the security of the service and its users.</p>
+    <p>We use these infrastructure providers to run the service. They host our systems and do not receive your Google user data for their own purposes:</p>
+    <ul>
+      <li><strong>Oracle Cloud</strong> hosts the gateway server and its account database. Google Ads requests pass through it in transit; their results are not stored there.</li>
+      <li><strong>Vercel</strong> hosts our website and the web app at app.affgrowkit.com. Google Ads data never passes through it.</li>
+    </ul>
 
     <h2>7. Your choices</h2>
     <ul>
