@@ -8,6 +8,8 @@ from datetime import datetime
 from gateway.errors import invalid_request
 
 _DIGITS = re.compile(r"^[0-9]{1,10}$")
+# Google Ads customer IDs are 10 digits; campaign IDs are int64 and already exceed 10.
+_ENTITY_ID = re.compile(r"^[0-9]{1,19}$")
 _COUNTRY = re.compile(r"^[A-Za-z]{2}$")
 _LANGUAGE = re.compile(r"^[A-Za-z]{2}([_-][A-Za-z]{2})?$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -46,8 +48,8 @@ def _object(body: object) -> dict:
     return body
 
 
-def _digits(value: object, field: str) -> str:
-    if not isinstance(value, str) or not _DIGITS.fullmatch(value):
+def _digits(value: object, field: str, pattern: re.Pattern = _DIGITS) -> str:
+    if not isinstance(value, str) or not pattern.fullmatch(value):
         raise invalid_request(f"{field} must be digits only.")
     return value
 
@@ -114,14 +116,14 @@ def parse_command(command: str, body: object) -> dict:
         status = data.get("status")
         if status not in {"ENABLED", "PAUSED"}:
             raise invalid_request("status must be ENABLED or PAUSED.")
-        parsed["campaign_id"] = _digits(data.get("campaign_id"), "campaign_id")
+        parsed["campaign_id"] = _digits(data.get("campaign_id"), "campaign_id", _ENTITY_ID)
         parsed["status"] = status
         return parsed
     if command == "set_daily_budget":
-        parsed["campaign_id"] = _digits(data.get("campaign_id"), "campaign_id")
+        parsed["campaign_id"] = _digits(data.get("campaign_id"), "campaign_id", _ENTITY_ID)
         parsed["daily_budget_micros"] = _positive_int(data.get("daily_budget_micros"), "daily_budget_micros")
         return parsed
-    parsed["campaign_id"] = _digits(data.get("campaign_id"), "campaign_id")
+    parsed["campaign_id"] = _digits(data.get("campaign_id"), "campaign_id", _ENTITY_ID)
     parsed["end_date"] = _date(data.get("end_date"), "end_date")
     return parsed
 
