@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "notes": "Vietnamese and English, safer data upgrades, in-app updates, optional anonymous diagnostics.",
+  "pub_date": "2027-01-02T09:11:09.785Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTNXRKZHhwQ3JYeEt4YXRNcVZza3FoZU5SLy95VTZDbmx4N2hTbGp1cXV6UWU0djJyZStMMkNsZnFROVdNcm1WTWUrcGF0NXZqUXN4d0l0K2NPeHFCS01XVTRVMXBDVHdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODc5NTEzCWZpbGU6QWZmR3Jvd0tpdF8wLjIuMF94NjQtc2V0dXAuZXhlCm0zcEFlang4WDRQaFpZbzVveWdHd2xoR21rdUIyU3N0V3lRZjh5YjZTNVlCaWZHUG53K0gzR2JtMi8vSUlJS1hpUTJEZWZMSDJLUWplczFKK1d3NENRPT0K",
+      "url": "https://affgrowkit.com/download/AffGrowKit_0.2.0_x64-setup.exe"
+    }
+  }
+}
