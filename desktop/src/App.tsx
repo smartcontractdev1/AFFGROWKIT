@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "./state";
 import { Brand, ErrorBanner, Icon, Skeleton } from "./ui";
 import { Auth, Connect, AdsLocked } from "./screens-account";
@@ -6,18 +6,34 @@ import { Campaigns, CampaignDetail } from "./screens-campaigns";
 import { Projects, Keywords, CreateCampaign } from "./screens-tools";
 import { Commissions, Settings } from "./screens-data";
 import { UpdateBanner } from "./update-banner";
-const pages = [
-  ["Campaigns", "chart"],
-  ["Projects", "grid"],
-  ["Keyword lookup", "search"],
-  ["Create campaign", "plus"],
-  ["Commissions", "wallet"],
-  ["Settings", "settings"],
+import { useT, type Key } from "./i18n";
+const pages: [string, string, Key][] = [
+  ["Campaigns", "chart", "nav.campaigns"],
+  ["Projects", "grid", "nav.projects"],
+  ["Keyword lookup", "search", "nav.keywords"],
+  ["Create campaign", "plus", "nav.create"],
+  ["Commissions", "wallet", "nav.commissions"],
+  ["Settings", "settings", "nav.settings"],
 ];
+const screenKey: Record<string, Key> = {
+  Campaigns: "nav.campaigns",
+  Projects: "nav.projects",
+  "Keyword lookup": "nav.keywords",
+  "Create campaign": "nav.create",
+  Commissions: "nav.commissions",
+  Settings: "nav.settings",
+  "Connect Google Ads": "connect.title",
+};
 export default function App() {
   const { s, error, busy, loading, run, dismiss } = useWorkspace();
+  const { t, syncFromStore, resetToSystem } = useT();
   const [screen, setScreen] = useState("Campaigns"),
     [detail, setDetail] = useState("");
+  useEffect(() => {
+    if (loading) return;
+    if (s?.signed_in) void syncFromStore();
+    else resetToSystem();
+  }, [loading, s?.signed_in, syncFromStore, resetToSystem]);
   const go = (page: string) => {
     dismiss(true);
     setDetail("");
@@ -36,9 +52,7 @@ export default function App() {
       <div className="boot">
         <Brand />
         {error && <ErrorBanner error={error} />}
-        <p>
-          Close and reopen the app after checking local storage permissions.
-        </p>
+        <p>{t("boot.storage")}</p>
       </div>
     );
   const notice = error || s.notice;
@@ -58,13 +72,13 @@ export default function App() {
   return (
     <div className="app-shell">
       <a className="skip" href="#main">
-        Skip to workspace
+        {t("common.skip")}
       </a>
       <aside className="sidebar">
         <Brand />
-        <div className="workspace-label">MY WORKSPACE</div>
-        <nav aria-label="Workspace">
-          {pages.map(([page, icon]) => (
+        <div className="workspace-label">{t("nav.myWorkspace")}</div>
+        <nav aria-label={t("nav.workspace")}>
+          {pages.map(([page, icon, label]) => (
             <button
               key={page}
               className={screen === page ? "selected" : ""}
@@ -72,7 +86,7 @@ export default function App() {
               onClick={() => go(page)}
             >
               <Icon name={icon} />
-              {page}
+              {t(label)}
             </button>
           ))}
         </nav>
@@ -80,14 +94,15 @@ export default function App() {
           <div className="local-label">
             <Icon name="shield" />
             <span>
-              Stored on this PC<small>Private workspace</small>
+              {t("nav.stored")}
+              <small>{t("nav.privateWorkspace")}</small>
             </span>
           </div>
           <div className="user-chip">
             <span>{s.user?.email[0]?.toUpperCase()}</span>
             <div>
               {s.user?.email}
-              <small>Solo workspace</small>
+              <small>{t("nav.solo")}</small>
             </div>
           </div>
           <button
@@ -95,7 +110,7 @@ export default function App() {
             disabled={busy}
             onClick={() => run("logout")}
           >
-            Sign out
+            {t("common.signOut")}
           </button>
         </div>
       </aside>
@@ -103,56 +118,59 @@ export default function App() {
         <UpdateBanner />
         <header className="app-header">
           <div className="breadcrumb">
-            My workspace <span>/</span>
-            <strong>{detail ? "Campaign detail" : screen}</strong>
+            {t("nav.crumbRoot")} <span>/</span>
+            <strong>
+              {detail ? t("nav.detail") : t(screenKey[screen] || "nav.campaigns")}
+            </strong>
           </div>
           <div className="header-account">
             <span
               className={`connection-dot ${s.google_connected ? "connected" : ""}`}
             />
             <div>
-              <strong>{s.selection?.name || "No Ads account selected"}</strong>
+              <strong>{s.selection?.name || t("nav.noAccount")}</strong>
               <small>
                 {s.selection
                   ? `${s.selection.customer_id} · ${s.selection.currency}`
-                  : "Connect Google Ads to get started"}
+                  : t("nav.connectHint")}
               </small>
             </div>
             <button
               className="secondary compact"
               onClick={() => go("Connect Google Ads")}
             >
-              {s.selection ? "Switch" : "Connect"}
+              {s.selection ? t("common.switch") : t("common.connect")}
             </button>
           </div>
         </header>
         {s.mock && (
           <div className="mock-bar">
             <span>
-              <strong>MOCK GATEWAY</strong> Example data only · no Google Ads
-              requests
+              <strong>{t("mock.name")}</strong> {t("mock.banner")}
             </span>
             <label>
-              Test scenario{" "}
+              {t("mock.scenarioLabel")}{" "}
               <select
-                aria-label="Mock scenario"
+                aria-label={t("mock.scenario")}
                 value={s.scenario}
                 onChange={(e) =>
                   run("mock_scenario", { scenario: e.target.value })
                 }
               >
-                {[
-                  "normal",
-                  "offline",
-                  "quota_exceeded",
-                  "google_auth_revoked",
-                  "denied",
-                  "expired",
-                  "google_error",
-                  "forbidden_locked",
-                ].map((x) => (
+                {(
+                  [
+                    "normal",
+                    "offline",
+                    "quota_exceeded",
+                    "google_auth_revoked",
+                    "denied",
+                    "expired",
+                    "google_error",
+                    "forbidden_locked",
+                  ] as const
+                ).map((x) => (
                   <option key={x} value={x}>
-                    {x.replaceAll("_", " ")}
+                    {t(`mock.${x}`)}
                   </option>
                 ))}
               </select>
@@ -160,7 +178,11 @@ export default function App() {
           </div>
         )}
         {busy && (
-          <div className="progress-line" role="status" aria-label="Working" />
+          <div
+            className="progress-line"
+            role="status"
+            aria-label={t("nav.working")}
+          />
         )}
         <main id="main" tabIndex={-1}>
           {notice && (
@@ -206,9 +228,9 @@ export default function App() {
           <footer className="workspace-footer">
             <span>
               <Icon name="computer" size={15} />
-              Local data · Windows protected credentials
+              {t("nav.footerLocal")}
             </span>
-            <span>Private beta · v0.1.1</span>
+            <span>{t("nav.footerBeta")}</span>
           </footer>
         </main>
       </div>
