@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AppError, Daily } from "./types";
 import { integer, money } from "./format";
+import { useT } from "./i18n";
 export function Icon({
   name = "chart",
   size = 20,
@@ -99,15 +100,16 @@ export function Brand() {
   );
 }
 export function Badge({ status }: { status: string }) {
+  const { t } = useT();
   return (
     <span
       className={`badge ${status === "ENABLED" ? "good" : status === "PAUSED" ? "paused" : ""}`}
     >
       <span className="dot" />
       {status === "ENABLED"
-        ? "Enabled"
+        ? t("status.enabled")
         : status === "PAUSED"
-          ? "Paused"
+          ? t("status.paused")
           : status}
     </span>
   );
@@ -150,12 +152,13 @@ export function Empty({
   );
 }
 export function Skeleton() {
+  const { t } = useT();
   return (
-    <div className="skeleton" role="status" aria-label="Loading workspace">
+    <div className="skeleton" role="status" aria-label={t("common.loading")}>
       <div />
       <div />
       <div />
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{t("common.loadingShort")}</span>
     </div>
   );
 }
@@ -196,30 +199,31 @@ export function ErrorBanner({
     );
     return () => clearInterval(timer);
   }, [error]);
+  const { t, errorText } = useT();
+  const title =
+    error.code === "offline"
+      ? t("banners.offline")
+      : error.code === "quota_exceeded"
+        ? t("banners.quota")
+        : t("banners.attention");
   return (
     <div className="error-banner" role="alert">
       <div>
-        <strong>
-          {error.code === "offline"
-            ? "Working from cached data"
-            : error.code === "quota_exceeded"
-              ? "Please wait before retrying"
-              : "Action needs attention"}
-        </strong>
+        <strong>{title}</strong>
         <p>
-          {error.message}
-          {remaining > 0 && ` Retry in ${remaining} seconds.`}
+          {errorText(error.code, error.message)}
+          {remaining > 0 && ` ${t("common.retryIn", { n: remaining })}`}
         </p>
       </div>
       {error.code === "google_auth_revoked" && onReconnect && (
         <button className="secondary" onClick={onReconnect}>
-          Reconnect Google Ads
+          {t("connect.reconnect")}
         </button>
       )}
       {onDismiss && (
         <button
           className="icon-button"
-          aria-label="Dismiss message"
+          aria-label={t("common.dismiss")}
           onClick={onDismiss}
         >
           ×
@@ -246,6 +250,7 @@ export function Confirm({
   useEffect(() => {
     ref.current?.showModal?.();
   }, []);
+  const { t } = useT();
   return (
     <dialog
       open={typeof HTMLDialogElement.prototype.showModal !== "function"}
@@ -260,10 +265,10 @@ export function Confirm({
       <div className="dialog-body">{children}</div>
       <div className="actions right">
         <button className="secondary" onClick={onCancel} autoFocus>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button className={danger ? "danger" : ""} onClick={onConfirm}>
-          Confirm
+          {t("common.confirm")}
         </button>
       </div>
     </dialog>
@@ -294,28 +299,27 @@ export function DailyChart({
       })
       .join(" ");
   };
+  const { t, lang } = useT();
   if (!rows.length)
     return (
-      <Empty title="No daily data yet">
-        Sync this campaign to see its daily performance.
-      </Empty>
+      <Empty title={t("chart.emptyTitle")}>{t("chart.emptyBody")}</Empty>
     );
   return (
     <div className="chart">
       <div className="chart-legend">
         <span>
           <i className="cost-key" />
-          Cost ({currency})
+          {t("chart.cost", { currency })}
         </span>
         <span>
           <i className="click-key" />
-          Clicks · separate scale
+          {t("chart.clicks")}
         </span>
       </div>
       <svg
         viewBox="0 0 640 175"
         role="img"
-        aria-label="Daily campaign cost and clicks; missing data creates gaps"
+        aria-label={t("chart.aria")}
       >
         <path className="chart-grid" d="M24 28H616M24 88H616M24 148H616" />
         <path className="cost-line" d={line("cost_micros")} />
@@ -326,24 +330,24 @@ export function DailyChart({
         <span>{rows.at(-1)?.date}</span>
       </div>
       <details>
-        <summary>View daily data</summary>
+        <summary>{t("chart.view")}</summary>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Cost</th>
-                <th>Clicks</th>
-                <th>Impressions</th>
+                <th>{t("chart.date")}</th>
+                <th>{t("chart.costCol")}</th>
+                <th>{t("chart.clicksCol")}</th>
+                <th>{t("chart.impressions")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.date}>
                   <th>{r.date}</th>
-                  <td>{money(r.cost_micros, currency)}</td>
-                  <td>{integer(r.clicks)}</td>
-                  <td>{integer(r.impressions)}</td>
+                  <td>{money(r.cost_micros, currency, lang)}</td>
+                  <td>{integer(r.clicks, lang)}</td>
+                  <td>{integer(r.impressions, lang)}</td>
                 </tr>
               ))}
             </tbody>

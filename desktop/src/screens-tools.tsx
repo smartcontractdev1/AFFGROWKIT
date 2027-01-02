@@ -3,11 +3,13 @@ import type { Project, ScreenProps } from "./types";
 import { Confirm, Empty, Field, Icon, Skeleton } from "./ui";
 import { integer, money } from "./format";
 import { validateDraft, type Draft } from "./wizard";
+import { useT, type Key } from "./i18n";
 
 export function Projects({ s, run, busy, go }: ScreenProps) {
   const [edit, setEdit] = useState<Partial<Project>>({}),
     [show, setShow] = useState(false),
     [deleting, setDeleting] = useState<Project | null>(null);
+  const { t } = useT();
   async function save(e: FormEvent) {
     e.preventDefault();
     if (await run("save_project", edit)) {
@@ -19,11 +21,9 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Affiliate programs</p>
-          <h1>A home for every project.</h1>
-          <p>
-            Your programs and notes, linked to the campaigns that promote them.
-          </p>
+          <p className="eyebrow">{t("projects.eyebrow")}</p>
+          <h1>{t("projects.title")}</h1>
+          <p>{t("projects.intro")}</p>
         </div>
         <button
           onClick={() => {
@@ -32,23 +32,23 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
           }}
         >
           <Icon name="plus" />
-          New project
+          {t("projects.new")}
         </button>
       </div>
       {show && (
         <form className="panel form-panel" onSubmit={save}>
           <div className="panel-heading">
-            <h2>{edit.id ? "Edit project" : "New project"}</h2>
+            <h2>{edit.id ? t("projects.edit") : t("projects.new")}</h2>
             <button
               type="button"
               className="text-button"
               onClick={() => setShow(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
           <div className="form-grid">
-            <Field label="Project name">
+            <Field label={t("projects.name")}>
               <input
                 autoFocus
                 required
@@ -57,23 +57,23 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
                 onChange={(e) => setEdit({ ...edit, name: e.target.value })}
               />
             </Field>
-            <Field label="Affiliate program URL">
+            <Field label={t("projects.url")}>
               <input
                 type="url"
-                placeholder="https://"
+                placeholder={t("projects.urlPlaceholder")}
                 value={edit.program_url || ""}
                 onChange={(e) =>
                   setEdit({ ...edit, program_url: e.target.value })
                 }
               />
             </Field>
-            <Field label="Network">
+            <Field label={t("projects.network")}>
               <input
                 value={edit.network || ""}
                 onChange={(e) => setEdit({ ...edit, network: e.target.value })}
               />
             </Field>
-            <Field label="Commission notes">
+            <Field label={t("projects.notes")}>
               <textarea
                 rows={2}
                 value={edit.commission_notes || ""}
@@ -83,15 +83,17 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
               />
             </Field>
           </div>
-          <button disabled={busy}>Save project</button>
+          <button disabled={busy}>{t("projects.save")}</button>
         </form>
       )}
       {s.projects.length === 0 ? (
         <Empty
-          title="Your first project starts here"
-          action={<button onClick={() => setShow(true)}>Add a project</button>}
+          title={t("projects.emptyTitle")}
+          action={
+            <button onClick={() => setShow(true)}>{t("projects.emptyAction")}</button>
+          }
         >
-          Add an affiliate program before creating a Search campaign.
+          {t("projects.emptyBody")}
         </Empty>
       ) : (
         <div className="project-grid">
@@ -101,20 +103,18 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
                 <Icon name="grid" />
               </div>
               <h2>{p.name}</h2>
-              <p className="muted">{p.network || "No network added"}</p>
-              <p className="project-url">{p.program_url || "No program URL"}</p>
-              <p>{p.commission_notes || "No commission notes yet."}</p>
+              <p className="muted">{p.network || t("projects.noNetwork")}</p>
+              <p className="project-url">{p.program_url || t("projects.noUrl")}</p>
+              <p>{p.commission_notes || t("projects.noNotes")}</p>
               <div className="linked-campaigns">
-                <strong>Linked campaigns</strong>
+                <strong>{t("projects.linked")}</strong>
                 {s.campaigns
                   .filter((c) => c.project_id === p.id)
                   .map((c) => (
                     <span key={c.campaign_id}>{c.name}</span>
                   ))}
                 {!s.campaigns.some((c) => c.project_id === p.id) && (
-                  <span className="muted">
-                    None yet · Link from campaign detail
-                  </span>
+                  <span className="muted">{t("projects.noneLinked")}</span>
                 )}
               </div>
               <div className="actions">
@@ -125,17 +125,17 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
                     setShow(true);
                   }}
                 >
-                  Edit project
+                  {t("projects.editAction")}
                 </button>
                 <button
                   className="text-button"
                   onClick={() => go("Create campaign")}
                 >
-                  Create campaign
+                  {t("projects.create")}
                 </button>
                 <button
                   className="icon-button loss"
-                  aria-label={`Delete ${p.name}`}
+                  aria-label={t("projects.deleteLabel", { name: p.name })}
                   onClick={() => setDeleting(p)}
                 >
                   ×
@@ -147,7 +147,7 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
       )}
       {deleting && (
         <Confirm
-          title="Delete project?"
+          title={t("projects.deleteTitle")}
           danger
           onCancel={() => setDeleting(null)}
           onConfirm={async () => {
@@ -155,10 +155,7 @@ export function Projects({ s, run, busy, go }: ScreenProps) {
             setDeleting(null);
           }}
         >
-          <p>
-            Delete “{deleting.name}” from this PC? Campaigns and commissions
-            remain, but the project link will be removed.
-          </p>
+          <p>{t("projects.deleteBody", { name: deleting.name })}</p>
         </Confirm>
       )}
     </>
@@ -181,6 +178,7 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
     .map((x) => x.trim())
     .filter(Boolean);
   const currency = s.selection?.currency || "USD";
+  const { t, lang } = useT();
   async function submit(e: FormEvent) {
     e.preventDefault();
     const result = await run<Keyword[]>("keyword_metrics", {
@@ -194,43 +192,40 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Keyword Planner</p>
-          <h1>Research before you launch.</h1>
-          <p>
-            Search volume and bid ranges for your target country. Estimates are
-            not a guarantee of results.
-          </p>
+          <p className="eyebrow">{t("keywords.eyebrow")}</p>
+          <h1>{t("keywords.title")}</h1>
+          <p>{t("keywords.intro")}</p>
         </div>
       </div>
       {!s.selection ? (
         <Empty
-          title="Choose an Ads account first"
+          title={t("keywords.needTitle")}
           action={
             <button onClick={() => go("Connect Google Ads")}>
-              Choose account
+              {t("keywords.needAction")}
             </button>
           }
         >
-          Keyword estimates use your selected Ads account currency.
+          {t("keywords.needBody")}
         </Empty>
       ) : (
         <>
           <form className="panel" onSubmit={submit}>
             <div className="keyword-form">
               <Field
-                label="Keywords"
-                hint={`${keywords.length} / 20 · One keyword per line`}
+                label={t("keywords.label")}
+                hint={t("keywords.hint", { n: keywords.length })}
               >
                 <textarea
                   rows={5}
                   required
                   value={text}
-                  placeholder={"affiliate tools\nworkspace software"}
+                  placeholder={t("keywords.placeholder")}
                   onChange={(e) => setText(e.target.value)}
                 />
               </Field>
               <div>
-                <Field label="Country code">
+                <Field label={t("keywords.country")}>
                   <input
                     maxLength={2}
                     pattern="[A-Z]{2}"
@@ -239,7 +234,7 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
                     onChange={(e) => setCountry(e.target.value.toUpperCase())}
                   />
                 </Field>
-                <Field label="Language">
+                <Field label={t("keywords.language")}>
                   <input
                     required
                     value={language}
@@ -250,7 +245,7 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
                   disabled={busy || !s.google_connected || keywords.length > 20}
                 >
                   <Icon name="search" />
-                  {busy ? "Looking up…" : "Look up keywords"}
+                  {busy ? t("keywords.looking") : t("keywords.lookup")}
                 </button>
               </div>
             </div>
@@ -260,18 +255,13 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
               <Skeleton />
             </div>
           ) : rows === null ? (
-            <Empty title="Start with a few keywords">
-              Enter up to 20 keywords to see search volume and low/high bid
-              estimates.
-            </Empty>
+            <Empty title={t("keywords.startTitle")}>{t("keywords.startBody")}</Empty>
           ) : rows.length === 0 ? (
-            <Empty title="No keyword estimates returned">
-              Try another keyword or country. Missing estimates are not zero.
-            </Empty>
+            <Empty title={t("keywords.emptyTitle")}>{t("keywords.emptyBody")}</Empty>
           ) : (
             <div className="panel table-panel">
               <div className="panel-heading">
-                <h2>Keyword estimates</h2>
+                <h2>{t("keywords.results")}</h2>
                 <span className="muted">
                   {country} · {language} · {currency}
                 </span>
@@ -280,20 +270,20 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
                 <table>
                   <thead>
                     <tr>
-                      <th>Keyword</th>
-                      <th>Monthly searches</th>
-                      <th>Low bid</th>
-                      <th>High bid</th>
-                      <th>Competition</th>
+                      <th>{t("keywords.colKeyword")}</th>
+                      <th>{t("keywords.colSearches")}</th>
+                      <th>{t("keywords.colLow")}</th>
+                      <th>{t("keywords.colHigh")}</th>
+                      <th>{t("keywords.colCompetition")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((k, i) => (
                       <tr key={i}>
                         <th>{k.text}</th>
-                        <td>{integer(k.avg_monthly_searches)}</td>
-                        <td>{money(k.low_bid_micros, currency)}</td>
-                        <td>{money(k.high_bid_micros, currency)}</td>
+                        <td>{integer(k.avg_monthly_searches, lang)}</td>
+                        <td>{money(k.low_bid_micros, currency, lang)}</td>
+                        <td>{money(k.high_bid_micros, currency, lang)}</td>
                         <td>{k.competition || "-"}</td>
                       </tr>
                     ))}
@@ -325,6 +315,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
     headlines: ["", "", ""],
     descriptions: ["", ""],
   });
+  const { t } = useT();
   const patch = (v: Partial<Draft>) => setD({ ...d, ...v });
   useEffect(() => {
     document.querySelector("main")?.scrollTo(0, 0);
@@ -378,15 +369,22 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
     return (
       <div className="asset-fields">
         <div className="panel-heading">
-          <h3>{key === "headlines" ? "Headlines" : "Descriptions"}</h3>
+          <h3>
+            {key === "headlines"
+              ? t("wizard.headlinesTitle")
+              : t("wizard.descriptionsTitle")}
+          </h3>
           <small>
-            {d[key].length} / {max} · minimum {min}
+            {t("wizard.assetCount", { count: d[key].length, max, min })}
           </small>
         </div>
         {d[key].map((value, i) => (
           <div className="asset-row" key={i}>
             <Field
-              label={`${key === "headlines" ? "Headline" : "Description"} ${i + 1}`}
+              label={t(
+                key === "headlines" ? "wizard.headlineN" : "wizard.descriptionN",
+                { n: i + 1 },
+              )}
             >
               <input
                 value={value}
@@ -408,7 +406,12 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
               <button
                 type="button"
                 className="icon-button"
-                aria-label={`Remove ${key} ${i + 1}`}
+                aria-label={t(
+                  key === "headlines"
+                    ? "wizard.removeHeadline"
+                    : "wizard.removeDescription",
+                  { n: i + 1 },
+                )}
                 onClick={() =>
                   patch({ [key]: d[key].filter((_, n) => n !== i) })
                 }
@@ -425,7 +428,9 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
           onClick={() => patch({ [key]: [...d[key], ""] })}
         >
           <Icon name="plus" />
-          Add {key === "headlines" ? "headline" : "description"}
+          {key === "headlines"
+            ? t("wizard.addHeadline")
+            : t("wizard.addDescription")}
         </button>
       </div>
     );
@@ -433,64 +438,60 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
   if (!s.selection)
     return (
       <Empty
-        title="Choose an Ads account first"
+        title={t("wizard.needTitle")}
         action={
           <button onClick={() => go("Connect Google Ads")}>
-            Connect Google Ads
+            {t("wizard.connect")}
           </button>
         }
       >
-        Your campaign will be created in the selected account.
+        {t("wizard.needBody")}
       </Empty>
     );
   if (!s.projects.length)
     return (
       <Empty
-        title="Create a project first"
-        action={<button onClick={() => go("Projects")}>Go to projects</button>}
+        title={t("wizard.projectFirst")}
+        action={<button onClick={() => go("Projects")}>{t("wizard.goProjects")}</button>}
       >
-        Every new campaign starts with an affiliate project.
+        {t("wizard.projectFirstBody")}
       </Empty>
     );
   if (result)
     return (
       <div className="success-panel panel">
         <Icon name="shield" size={48} />
-        <p className="eyebrow">Created successfully</p>
-        <h1>Your campaign is PAUSED.</h1>
+        <p className="eyebrow">{t("wizard.created")}</p>
+        <h1>{t("wizard.pausedTitle")}</h1>
+        <p>{t("wizard.createdId", { name: d.name, id: result.campaign_id })}</p>
         <p>
-          {d.name} · Campaign {result.campaign_id}
-        </p>
-        <p>
-          It will not spend until you explicitly enable it from campaign detail.
+          {t("wizard.createdBody")}
           <br />
-          The safety brake is on by default.
+          {t("wizard.createdBrake")}
         </p>
-        <button onClick={() => go("Campaigns")}>Return to campaigns</button>
+        <button onClick={() => go("Campaigns")}>{t("wizard.backToList")}</button>
       </div>
     );
   return (
     <div className="wizard">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Create a Search campaign</p>
-          <h1>A deliberate start.</h1>
-          <p>
-            New campaigns are always created PAUSED. You decide when to enable
-            them.
-          </p>
+          <p className="eyebrow">{t("wizard.eyebrow")}</p>
+          <h1>{t("wizard.title")}</h1>
+          <p>{t("wizard.intro")}</p>
         </div>
-        <span className="badge paused">Starts paused</span>
+        <span className="badge paused">{t("wizard.startsPaused")}</span>
       </div>
       <ol className="wizard-steps">
-        {["Project & targeting", "Keywords & ad", "Review & create"].map(
-          (label, i) => (
+        {(
+          ["wizard.stepTarget", "wizard.stepAd", "wizard.stepReview"] as const
+        ).map((label, i) => (
             <li
               key={label}
               className={i === step ? "current" : i < step ? "complete" : ""}
             >
               <span>{i + 1}</span>
-              {label}
+              {t(label)}
             </li>
           ),
         )}
@@ -499,16 +500,16 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
         <div className="error-banner" role="alert">
           <ul>
             {errors.map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}>{t(x as Key)}</li>
             ))}
           </ul>
         </div>
       )}
       {step === 0 && (
         <div className="panel">
-          <h2>Project & targeting</h2>
+          <h2>{t("wizard.stepTarget")}</h2>
           <div className="form-grid">
-            <Field label="Project">
+            <Field label={t("wizard.projectLabel")}>
               <select
                 value={d.project_id}
                 onChange={(e) => {
@@ -521,7 +522,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                   });
                 }}
               >
-                <option value="">Choose a project</option>
+                <option value="">{t("wizard.chooseProject")}</option>
                 {s.projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -529,15 +530,15 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                 ))}
               </select>
             </Field>
-            <Field label="Campaign name">
+            <Field label={t("wizard.campaignName")}>
               <input
                 value={d.name}
                 onChange={(e) => patch({ name: e.target.value })}
               />
             </Field>
             <Field
-              label={`Daily budget (${s.selection.currency})`}
-              hint="Amount in your Ads account currency."
+              label={t("wizard.dailyBudget", { currency: s.selection.currency })}
+              hint={t("wizard.budgetHint")}
             >
               <input
                 inputMode="decimal"
@@ -545,7 +546,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                 onChange={(e) => patch({ budget: e.target.value })}
               />
             </Field>
-            <Field label="Country code">
+            <Field label={t("wizard.countryCode")}>
               <input
                 maxLength={2}
                 value={d.country_code}
@@ -554,7 +555,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                 }
               />
             </Field>
-            <Field label="Language code">
+            <Field label={t("wizard.languageCode")}>
               <input
                 value={d.language}
                 onChange={(e) => patch({ language: e.target.value })}
@@ -563,10 +564,10 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
           </div>
           <div className="info">
             <Icon name="shield" />
-            Safety brake on · Initial end date: account today + {
-              s.brake_days
-            }{" "}
-            days ({s.selection.time_zone}).
+            {t("wizard.brakeInfo", {
+              days: s.brake_days,
+              zone: s.selection.time_zone,
+            })}
           </div>
         </div>
       )}
@@ -574,12 +575,14 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
         <>
           <div className="panel">
             <div className="panel-heading">
-              <h2>Keywords</h2>
-              <small>{d.keywords.length} keywords</small>
+              <h2>{t("wizard.keywords")}</h2>
+              <small>
+                {t("wizard.keywordCount", { n: d.keywords.length })}
+              </small>
             </div>
             {d.keywords.map((k, i) => (
               <div className="keyword-row" key={i}>
-                <Field label={`Keyword ${i + 1}`}>
+                <Field label={t("wizard.keywordN", { n: i + 1 })}>
                   <input
                     value={k.text}
                     onChange={(e) =>
@@ -591,7 +594,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                     }
                   />
                 </Field>
-                <Field label={`Match ${i + 1}`}>
+                <Field label={t("wizard.matchN", { n: i + 1 })}>
                   <select
                     value={k.match}
                     onChange={(e) =>
@@ -607,14 +610,14 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                       })
                     }
                   >
-                    <option>EXACT</option>
-                    <option>PHRASE</option>
+                    <option value="EXACT">{t("wizard.exact")}</option>
+                    <option value="PHRASE">{t("wizard.phrase")}</option>
                   </select>
                 </Field>
                 {d.keywords.length > 1 && (
                   <button
                     className="icon-button"
-                    aria-label={`Remove keyword ${i + 1}`}
+                    aria-label={t("wizard.removeKeyword", { n: i + 1 })}
                     onClick={() =>
                       patch({ keywords: d.keywords.filter((_, n) => n !== i) })
                     }
@@ -632,12 +635,12 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                 })
               }
             >
-              Add keyword
+              {t("wizard.addKeyword")}
             </button>
           </div>
           <div className="panel">
-            <h2>One responsive search ad</h2>
-            <Field label="Final URL">
+            <h2>{t("wizard.oneAd")}</h2>
+            <Field label={t("wizard.finalUrl")}>
               <input
                 type="url"
                 value={d.final_url}
@@ -651,44 +654,40 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
       )}
       {step === 2 && (
         <div className="panel review-panel">
-          <h2>Review your paused campaign</h2>
+          <h2>{t("wizard.review")}</h2>
           <dl>
-            <dt>Account</dt>
+            <dt>{t("wizard.account")}</dt>
             <dd>
               {s.selection.name} · {s.selection.customer_id}
             </dd>
-            <dt>Project</dt>
+            <dt>{t("wizard.projectLabel")}</dt>
             <dd>
               {s.projects.find((p) => p.id === Number(d.project_id))?.name}
             </dd>
-            <dt>Daily budget</dt>
+            <dt>{t("wizard.budgetLabel")}</dt>
             <dd>
               {d.budget} {s.selection.currency}
             </dd>
-            <dt>Targeting</dt>
+            <dt>{t("wizard.targeting")}</dt>
             <dd>
               {d.country_code} · {d.language}
             </dd>
-            <dt>Keywords</dt>
+            <dt>{t("wizard.keywords")}</dt>
             <dd>
               {d.keywords.map((k) => `${k.text} (${k.match})`).join(", ")}
             </dd>
-            <dt>Final URL</dt>
+            <dt>{t("wizard.finalUrl")}</dt>
             <dd>{d.final_url}</dd>
-            <dt>Headlines</dt>
+            <dt>{t("wizard.headlinesTitle")}</dt>
             <dd>{d.headlines.join(" | ")}</dd>
-            <dt>Descriptions</dt>
+            <dt>{t("wizard.descriptionsTitle")}</dt>
             <dd>{d.descriptions.join(" · ")}</dd>
-            <dt>Status</dt>
-            <dd>PAUSED</dd>
-            <dt>Safety brake</dt>
-            <dd>On · {s.brake_days} days</dd>
+            <dt>{t("wizard.status")}</dt>
+            <dd>{t("wizard.paused")}</dd>
+            <dt>{t("wizard.brake")}</dt>
+            <dd>{t("wizard.brakeOn", { n: s.brake_days })}</dd>
           </dl>
-          <div className="info">
-            No advertising spend starts when you create this campaign. If a
-            request is interrupted, sync and check your account before retrying
-            to avoid creating a duplicate.
-          </div>
+          <div className="info">{t("wizard.reviewInfo")}</div>
         </div>
       )}
       <div className="actions wizard-actions">
@@ -697,16 +696,16 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
           disabled={busy}
           onClick={() => (step === 0 ? go("Campaigns") : setStep(step - 1))}
         >
-          {step === 0 ? "Cancel" : "Back"}
+          {step === 0 ? t("common.cancel") : t("common.back")}
         </button>
         {step < 2 ? (
           <button onClick={next}>
-            Continue
+            {t("common.continue")}
             <Icon name="arrow" />
           </button>
         ) : (
           <button disabled={busy || !s.google_connected} onClick={create}>
-            {busy ? "Creating…" : "Create PAUSED campaign"}
+            {busy ? t("wizard.creating") : t("wizard.createPaused")}
           </button>
         )}
       </div>

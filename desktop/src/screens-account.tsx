@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Account, ScreenProps } from "./types";
 import { Field, Icon, Skeleton } from "./ui";
+import { useT } from "./i18n";
 export { Auth, AdsLocked } from "./auth-browser";
 
 export function Connect({ s, run, busy, go }: ScreenProps) {
@@ -46,6 +47,7 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
     const t = setInterval(() => setExpires((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(t);
   }, [status]);
+  const { t } = useT();
   async function begin() {
     const r = await run<{ status: string; expires_in: number }>("google_begin");
     if (r) {
@@ -63,38 +65,29 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
     <div className="narrow">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">One connection. Your permission.</p>
-          <h1>Connect Google Ads</h1>
-          <p>
-            Choose the advertising account you manage. You can disconnect and
-            revoke access at any time.
-          </p>
+          <p className="eyebrow">{t("connect.eyebrow")}</p>
+          <h1>{t("connect.title")}</h1>
+          <p>{t("connect.intro")}</p>
         </div>
       </div>
       <div className="panel connect-panel">
         <div className="step-head">
           <span className="step-number">1</span>
           <div>
-            <h2>Connect through your browser</h2>
-            <p>
-              We request only the Google Ads scope. Your Google access is
-              protected by Windows on this PC.
-            </p>
+            <h2>{t("connect.step1")}</h2>
+            <p>{t("connect.step1Body")}</p>
           </div>
         </div>
         <code>https://www.googleapis.com/auth/adwords</code>
         {s.mock && (
-          <div className="info">
-            Mock mode opens a blank browser tab. Polling completes locally; no
-            Google account is used.
-          </div>
+          <div className="info">{t("mock.connectInfo")}</div>
         )}
         {status === "pending" ? (
           <div className="connection-wait" role="status">
             <span className="spinner" />
             <div>
-              <strong>Waiting for browser consent…</strong>
-              <p>Return here after approving access · {expires}s remaining</p>
+              <strong>{t("connect.waiting")}</strong>
+              <p>{t("connect.remaining", { n: expires })}</p>
             </div>
             <button
               className="secondary"
@@ -103,7 +96,7 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
                 setStatus("");
               }}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         ) : (
@@ -111,12 +104,14 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
             <button disabled={busy} onClick={begin}>
               <Icon name="google" />
               {s.google_connected
-                ? "Reconnect Google Ads"
-                : "Connect Google Ads"}
+                ? t("connect.reconnect")
+                : t("connect.connect")}
             </button>
             {s.google_connected && (
               <span className="connection-ok">
-                Connected {s.google_email && `as ${s.google_email}`}
+                {s.google_email
+                  ? t("connect.connectedAs", { email: s.google_email })
+                  : t("connect.connected")}
               </span>
             )}
           </div>
@@ -124,10 +119,10 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
         {["denied", "expired", "error"].includes(status) && (
           <p className="loss" role="status">
             {status === "denied"
-              ? "Access was denied. You can try again when ready."
+              ? t("connect.denied")
               : status === "expired"
-                ? "This connection expired. Start a new connection."
-                : "Connection interrupted. Check the message above and try again."}
+                ? t("connect.expired")
+                : t("connect.interrupted")}
           </p>
         )}
       </div>
@@ -135,19 +130,14 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
         <div className="step-head">
           <span className="step-number">2</span>
           <div>
-            <h2>Select an Ads account</h2>
-            <p>
-              Manager accounts are shown with their client accounts. Choose a
-              client account to work with.
-            </p>
+            <h2>{t("connect.step2")}</h2>
+            <p>{t("connect.step2Body")}</p>
           </div>
         </div>
         {loading ? (
           <Skeleton />
         ) : !s.google_connected ? (
-          <p className="muted">
-            Connect Google Ads to see your available accounts.
-          </p>
+          <p className="muted">{t("connect.needConnect")}</p>
         ) : (
           <div className="account-list">
             {accounts?.map((a) => (
@@ -159,11 +149,12 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
                   <strong>{a.name}</strong>
                   <small>
                     {a.customer_id} · {a.currency} · {a.time_zone}
-                    {a.parent_manager_id && ` · Manager ${a.parent_manager_id}`}
+                    {a.parent_manager_id &&
+                      ` · ${t("connect.managerOf", { id: a.parent_manager_id })}`}
                   </small>
                 </div>
                 {a.is_manager ? (
-                  <span className="badge">Manager</span>
+                  <span className="badge">{t("common.manager")}</span>
                 ) : (
                   <button
                     className="secondary"
@@ -171,20 +162,17 @@ export function Connect({ s, run, busy, go }: ScreenProps) {
                     onClick={() => choose(a)}
                   >
                     {s.selection?.customer_id === a.customer_id
-                      ? "Selected"
-                      : "Use account"}
+                      ? t("common.selected")
+                      : t("connect.useAccount")}
                   </button>
                 )}
               </div>
             ))}
             {accounts?.length === 0 && (
-              <p>
-                No Google Ads accounts were returned. Check the connected Google
-                account.
-              </p>
+              <p>{t("connect.empty")}</p>
             )}
             <button className="text-button" disabled={busy} onClick={load}>
-              Refresh account list
+              {t("connect.refresh")}
             </button>
           </div>
         )}

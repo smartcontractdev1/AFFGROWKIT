@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Run, Snapshot } from "./types";
 import { Brand, Field, Icon } from "./ui";
+import { useT } from "./i18n";
 type Handoff = { user_code: string; expires_in: number; interval: number };
 export function Auth({
   s,
@@ -19,6 +20,7 @@ export function Auth({
       json_path: string;
       zip_path: string;
     } | null>(null);
+  const { t } = useT();
   useEffect(() => {
     if (status !== "pending" || !handoff) return;
     let alive = true;
@@ -78,51 +80,47 @@ export function Auth({
       <section className="auth-story">
         <Brand />
         <div>
-          <p className="eyebrow">Your affiliate workspace</p>
+          <p className="eyebrow">{t("auth.eyebrow")}</p>
           <h1>
-            A clearer view.
-            <br />A calmer workflow.
+            {t("auth.titleLine1")}
+            <br />
+            {t("auth.titleLine2")}
           </h1>
           <p>
-            Campaigns, commissions and profit.
+            {t("auth.story")}
             <br />
-            Together on your Windows PC.
+            {t("auth.storyLocal")}
           </p>
           <ul>
             <li>
               <Icon name="computer" />
-              Your campaign data stays local
+              {t("auth.localData")}
             </li>
             <li>
               <Icon name="shield" />
-              Every new campaign starts paused
+              {t("auth.startsPaused")}
             </li>
             <li>
               <Icon name="chart" />
-              Profit based on recorded commissions
+              {t("auth.profitBasis")}
             </li>
           </ul>
         </div>
-        <small>Private beta · Windows desktop</small>
+        <small>{t("auth.beta")}</small>
       </section>
       <section className="auth-form">
         <div className="auth-form-inner">
           <p className="eyebrow">
-            {s.mock
-              ? "MOCK GATEWAY · local example data"
-              : "Welcome to AffGrowKit"}
+            {s.mock ? t("mock.authEyebrow") : t("auth.welcome")}
           </p>
-          <h2>Your workspace awaits.</h2>
-          <p>
-            Sign in or create an account in your browser, then approve this PC.
-            Your credentials stay protected by Windows.
-          </p>
+          <h2>{t("auth.awaits")}</h2>
+          <p>{t("auth.intro")}</p>
           {status === "pending" && handoff ? (
             <div className="browser-signin" role="status">
-              <p>Match this code in your browser:</p>
+              <p>{t("auth.matchCode")}</p>
               <div className="signin-code">{handoff.user_code}</div>
-              <strong>Waiting for your approval…</strong>
-              <p>{remaining}s remaining. Only approve if both codes match.</p>
+              <strong>{t("auth.waiting")}</strong>
+              <p>{t("auth.remaining", { n: remaining })}</p>
               <button
                 className="secondary"
                 onClick={async () => {
@@ -131,40 +129,29 @@ export function Auth({
                   await run("desktop_cancel");
                 }}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
             </div>
           ) : (
             <button className="full" disabled={busy} onClick={begin}>
-              {status ? "Try again" : "Sign in with your browser"}
+              {status ? t("auth.tryAgain") : t("auth.signIn")}
               <Icon name="arrow" />
             </button>
           )}
           {["denied", "expired", "error"].includes(status) && (
             <p className="loss" role="status">
               {status === "denied"
-                ? "Sign-in was denied. Start again when ready."
+                ? t("auth.denied")
                 : status === "expired"
-                  ? "This sign-in expired. Please try again."
-                  : "Sign-in interrupted. Check your connection and try again."}
+                  ? t("auth.expired")
+                  : t("auth.interrupted")}
             </p>
           )}
-          <p className="help">
-            Accounts are managed on app.affgrowkit.com. Google Ads connection is
-            a separate step.
-          </p>
-          {s.mock && (
-            <div className="info">
-              MOCK GATEWAY: the browser opens a blank tab and sign-in is
-              approved locally after about 2 seconds.
-            </div>
-          )}
+          <p className="help">{t("auth.managed")}</p>
+          {s.mock && <div className="info">{t("mock.authInfo")}</div>}
           {s.user && (
             <div className="cached-export">
-              <p>
-                Local workspace for {s.user.email} is still on this PC. You can
-                export it even after your server session expires.
-              </p>
+              <p>{t("auth.cached", { email: s.user.email })}</p>
               <button
                 className="secondary"
                 disabled={busy}
@@ -175,11 +162,11 @@ export function Auth({
                   if (r) setExported(r);
                 }}
               >
-                Export local data
+                {t("auth.export")}
               </button>
               {exported && (
                 <p className="file-path" role="status">
-                  Saved: {exported.json_path}
+                  {t("auth.saved", { json: exported.json_path })}
                   <br />
                   {exported.zip_path}
                 </p>
@@ -187,11 +174,8 @@ export function Auth({
             </div>
           )}
           <details className="gateway-config">
-            <summary>Gateway connection</summary>
-            <Field
-              label="Gateway URL"
-              hint="Changing this signs you out. HTTPS required except loopback development."
-            >
+            <summary>{t("auth.gatewaySummary")}</summary>
+            <Field label={t("auth.gatewayUrl")} hint={t("auth.gatewayHint")}>
               <input
                 type="url"
                 value={gateway}
@@ -204,7 +188,7 @@ export function Auth({
               disabled={busy || status === "pending"}
               onClick={() => run("gateway", { url: gateway })}
             >
-              Save gateway
+              {t("auth.saveGateway")}
             </button>
           </details>
         </div>
@@ -213,29 +197,25 @@ export function Auth({
   );
 }
 export function AdsLocked({ run }: { run: Run }) {
+  const { t } = useT();
   return (
     <section className="panel ads-locked">
-      <span className="badge">PRO FEATURE</span>
+      <span className="badge">{t("locked.badge")}</span>
       <div className="empty-icon">
         <Icon name="shield" size={30} />
       </div>
-      <p className="eyebrow">Your next step with AffGrowKit</p>
-      <h1>Google Ads tools, with Pro.</h1>
-      <p>
-        Connect your Ads account, sync campaigns, explore keywords and manage
-        your advertising from this workspace.
-      </p>
+      <p className="eyebrow">{t("locked.eyebrow")}</p>
+      <h1>{t("locked.title")}</h1>
+      <p>{t("locked.body")}</p>
       <div className="actions">
         <button onClick={() => run("account_web")}>
-          Upgrade on app.affgrowkit.com <Icon name="arrow" />
+          {t("locked.upgrade")} <Icon name="arrow" />
         </button>
         <button className="secondary" onClick={() => run("refresh_account")}>
-          Refresh plan
+          {t("locked.refresh")}
         </button>
       </div>
-      <p className="help">
-        Projects, commissions and export stay available on Free.
-      </p>
+      <p className="help">{t("locked.freeKeeps")}</p>
     </section>
   );
 }

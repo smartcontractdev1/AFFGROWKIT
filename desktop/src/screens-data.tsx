@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import type { Commission, ScreenProps } from "./types";
 import { Confirm, Empty, Field, Icon } from "./ui";
-import { money } from "./format";
+import { dateOnly, money } from "./format";
+import { useT } from "./i18n";
 type ImportPreview = {
   preview_id: string;
   count: number;
@@ -34,6 +35,8 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
     [imported, setImported] = useState(false),
     [fileError, setFileError] = useState("");
   const currency = s.selection?.currency || "USD";
+  const { t, lang } = useT();
+  const show = (micros: number | null | undefined) => money(micros, currency, lang);
   async function add(e: FormEvent) {
     e.preventDefault();
     if (
@@ -67,33 +70,30 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
   if (!s.selection)
     return (
       <Empty
-        title="Choose an Ads account first"
+        title={t("commissions.needTitle")}
         action={
           <button onClick={() => go("Connect Google Ads")}>
-            Choose account
+            {t("commissions.needAction")}
           </button>
         }
       >
-        Commissions belong to a campaign and use its Ads account currency.
+        {t("commissions.needBody")}
       </Empty>
     );
   return (
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">The other half of performance</p>
-          <h1>Record what you earn.</h1>
-          <p>
-            Enter or import commissions in {currency}, the selected account
-            currency. Currency conversion is not supported in v1.
-          </p>
+          <p className="eyebrow">{t("commissions.eyebrow")}</p>
+          <h1>{t("commissions.title")}</h1>
+          <p>{t("commissions.intro", { currency })}</p>
         </div>
       </div>
       <div className="panel">
         <div
           className="tabs"
           role="tablist"
-          aria-label="Commission entry method"
+          aria-label={t("commissions.method")}
         >
           {["manual", "csv"].map((x) => (
             <button
@@ -103,20 +103,20 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
               className={tab === x ? "selected" : ""}
               onClick={() => setTab(x)}
             >
-              {x === "manual" ? "Manual entry" : "CSV import"}
+              {x === "manual" ? t("commissions.manual") : t("commissions.csv")}
             </button>
           ))}
         </div>
         {tab === "manual" ? (
           <form onSubmit={add}>
             <div className="form-grid">
-              <Field label="Campaign">
+              <Field label={t("commissions.campaign")}>
                 <select
                   required
                   value={campaign}
                   onChange={(e) => setCampaign(e.target.value)}
                 >
-                  <option value="">Choose a campaign</option>
+                  <option value="">{t("commissions.chooseCampaign")}</option>
                   {s.campaigns.map((c) => (
                     <option key={c.campaign_id} value={c.campaign_id}>
                       {c.name} · {c.campaign_id}
@@ -124,7 +124,7 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                   ))}
                 </select>
               </Field>
-              <Field label="Commission date">
+              <Field label={t("commissions.date")}>
                 <input
                   type="date"
                   required
@@ -133,8 +133,8 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                 />
               </Field>
               <Field
-                label={`Amount (${currency})`}
-                hint="Use a negative amount for a refund. A recorded zero is valid."
+                label={t("commissions.amount", { currency })}
+                hint={t("commissions.amountHint")}
               >
                 <input
                   inputMode="decimal"
@@ -144,26 +144,19 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                   onChange={(e) => setAmount(e.target.value)}
                 />
               </Field>
-              <Field label="Note">
+              <Field label={t("commissions.note")}>
                 <input value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
             </div>
             <button disabled={busy || !s.campaigns.length}>
               <Icon name="plus" />
-              Add commission
+              {t("commissions.add")}
             </button>
           </form>
         ) : (
           <div className="csv-import">
-            <p>
-              Required: campaign ID, date (YYYY-MM-DD), amount in {currency}.
-              Optional: note. Imports add rows, including duplicates; preview
-              before confirming.
-            </p>
-            <Field
-              label="Choose a CSV file"
-              hint="UTF-8, comma separated, headers required, up to 5 MB and 10,000 rows."
-            >
+            <p>{t("commissions.csvHelp", { currency })}</p>
+            <Field label={t("commissions.file")} hint={t("commissions.fileHint")}>
               <input
                 type="file"
                 accept=".csv,text/csv"
@@ -172,7 +165,7 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                   if (file) {
                     if (file.size > 5_000_000) {
                       setText("");
-                      setFileError("CSV files must be smaller than 5 MB.");
+                      setFileError("commissions.fileTooLarge");
                       return;
                     }
                     setFileError("");
@@ -186,16 +179,14 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
             </Field>
             {fileError && (
               <p className="loss" role="alert">
-                {fileError}
+                {t("commissions.fileTooLarge")}
               </p>
             )}
-            <Field label="Or paste CSV">
+            <Field label={t("commissions.paste")}>
               <textarea
                 rows={5}
                 value={text}
-                placeholder={
-                  "campaign_id,date,amount,note\n10011,2026-12-25,120.50,Affiliate payout"
-                }
+                placeholder={t("commissions.sample")}
                 onChange={(e) => {
                   setText(e.target.value);
                   setHeaders([]);
@@ -209,7 +200,7 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
               disabled={busy || !text.trim()}
               onClick={inspect}
             >
-              Read columns
+              {t("commissions.read")}
             </button>
             {headers.length > 0 && (
               <>
@@ -218,11 +209,15 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                     (k) => (
                       <Field
                         key={k}
-                        label={
+                        label={t(
                           k === "campaign"
-                            ? "Campaign ID column"
-                            : `${k[0].toUpperCase() + k.slice(1)} column`
-                        }
+                            ? "commissions.colCampaign"
+                            : k === "date"
+                              ? "commissions.colDate"
+                              : k === "amount"
+                                ? "commissions.colAmount"
+                                : "commissions.colNote",
+                        )}
                       >
                         <select
                           value={mapping[k] ?? ""}
@@ -238,11 +233,11 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                           }}
                         >
                           {k === "note" && (
-                            <option value="">No note column</option>
+                            <option value="">{t("commissions.noNote")}</option>
                           )}
                           {headers.map((h, i) => (
                             <option key={i} value={i}>
-                              {h} (column {i + 1})
+                              {t("commissions.columnN", { name: h, n: i + 1 })}
                             </option>
                           ))}
                         </select>
@@ -260,27 +255,29 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                     if (r) setPreview(r);
                   }}
                 >
-                  Preview import
+                  {t("commissions.preview")}
                 </button>
               </>
             )}
             {preview && (
               <div className="import-preview">
                 <h3>
-                  Preview · {preview.count} rows in {currency}
+                  {t("commissions.previewTitle", {
+                    count: preview.count,
+                    currency,
+                  })}
                 </h3>
                 <p>
-                  First {preview.rows.length} rows shown. No data has been
-                  imported yet.
+                  {t("commissions.previewShown", { n: preview.rows.length })}
                 </p>
                 <div className="table-scroll">
                   <table>
                     <thead>
                       <tr>
-                        <th>Campaign ID</th>
-                        <th>Date</th>
-                        <th>Amount</th>
-                        <th>Note</th>
+                        <th>{t("commissions.colId")}</th>
+                        <th>{t("chart.date")}</th>
+                        <th>{t("commissions.amountCol")}</th>
+                        <th>{t("commissions.note")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -288,7 +285,7 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                         <tr key={i}>
                           <th>{r.campaign_id}</th>
                           <td>{r.date}</td>
-                          <td>{money(r.amount_micros, currency)}</td>
+                          <td>{show(r.amount_micros)}</td>
                           <td>{r.note || "-"}</td>
                         </tr>
                       ))}
@@ -296,14 +293,13 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                   </table>
                 </div>
                 <button disabled={busy} onClick={() => setConfirmImport(true)}>
-                  Import {preview.count} rows
+                  {t("commissions.importN", { n: preview.count })}
                 </button>
               </div>
             )}
             {imported && (
               <div className="info" role="status">
-                Import completed. The commissions are now included in campaign
-                profit for their dates.
+                {t("commissions.imported")}
               </div>
             )}
           </div>
@@ -311,27 +307,26 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
       </div>
       <div className="panel table-panel">
         <div className="panel-heading">
-          <h2>All recorded commissions</h2>
+          <h2>{t("commissions.all")}</h2>
           <span className="muted">
-            {s.commissions.length} entries · {currency}
+            {t("commissions.entries", { n: s.commissions.length, currency })}
           </span>
         </div>
         {!s.commissions.length ? (
-          <Empty title="No commissions recorded">
-            Add a commission when you receive a payout. Until then, campaign
-            profit stays “-”.
+          <Empty title={t("commissions.emptyTitle")}>
+            {t("commissions.emptyBody")}
           </Empty>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Campaign</th>
-                  <th>Amount</th>
-                  <th>Note</th>
+                  <th>{t("chart.date")}</th>
+                  <th>{t("commissions.campaign")}</th>
+                  <th>{t("commissions.amountCol")}</th>
+                  <th>{t("commissions.note")}</th>
                   <th>
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t("commissions.actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -343,14 +338,14 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
                       {s.campaigns.find((x) => x.campaign_id === c.campaign_id)
                         ?.name || c.campaign_id}
                     </td>
-                    <td>{money(c.amount_micros, currency)}</td>
+                    <td>{show(c.amount_micros)}</td>
                     <td className="note-cell">{c.note || "-"}</td>
                     <td>
                       <button
                         className="text-button loss"
                         onClick={() => setDeleting(c)}
                       >
-                        Delete
+                        {t("common.delete")}
                       </button>
                     </td>
                   </tr>
@@ -362,7 +357,7 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
       </div>
       {confirmImport && preview && (
         <Confirm
-          title="Import these commissions?"
+          title={t("commissions.importTitle")}
           onCancel={() => setConfirmImport(false)}
           onConfirm={async () => {
             setConfirmImport(false);
@@ -375,14 +370,13 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
           }}
         >
           <p>
-            Add {preview.count} rows to this account in {currency}? This is
-            additive; existing entries and duplicates are not removed.
+            {t("commissions.importBody", { count: preview.count, currency })}
           </p>
         </Confirm>
       )}
       {deleting && (
         <Confirm
-          title="Delete commission?"
+          title={t("commissions.deleteTitle")}
           danger
           onCancel={() => setDeleting(null)}
           onConfirm={async () => {
@@ -391,8 +385,10 @@ export function Commissions({ s, run, busy, go }: ScreenProps) {
           }}
         >
           <p>
-            Remove the {money(deleting.amount_micros, currency)} entry dated{" "}
-            {deleting.date} from this PC?
+            {t("commissions.deleteBody", {
+              amount: show(deleting.amount_micros),
+              date: deleting.date,
+            })}
           </p>
         </Confirm>
       )}
@@ -408,49 +404,56 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
       json_path: string;
       zip_path: string;
     } | null>(null);
+  const { t, lang, setLang } = useT();
   return (
     <div className="narrow">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Your workspace. Your choices.</p>
-          <h1>Settings</h1>
-          <p>Data lives on this PC. Google requests go through your gateway.</p>
+          <p className="eyebrow">{t("settings.eyebrow")}</p>
+          <h1>{t("settings.title")}</h1>
+          <p>{t("settings.intro")}</p>
         </div>
       </div>
       <section className="panel">
-        <p className="eyebrow">Your account</p>
-        <h2>{s.plan.code === "pro" ? "Pro" : "Free"} plan</h2>
+        <h2>{t("settings.language")}</h2>
+        <p className="help">{t("settings.languageHint")}</p>
+        <Field label={t("settings.language")}>
+          <select
+            aria-label={t("settings.language")}
+            value={lang}
+            onChange={(e) => void setLang(e.target.value as "vi" | "en")}
+          >
+            <option value="en">{t("settings.english")}</option>
+            <option value="vi">{t("settings.vietnamese")}</option>
+          </select>
+        </Field>
+      </section>
+      <section className="panel">
+        <p className="eyebrow">{t("settings.account")}</p>
+        <h2>{s.plan.code === "pro" ? t("settings.pro") : t("settings.free")}</h2>
         <p>
           {s.user?.email} ·{" "}
           {s.plan.expires_at
-            ? `Expires ${new Date(s.plan.expires_at).toLocaleDateString()}`
-            : "No expiry"}
+            ? t("settings.expires", {
+                date: dateOnly(s.plan.expires_at, lang),
+              })
+            : t("settings.noExpiry")}
         </p>
-        <p>
-          {s.entitlements.ads
-            ? "Google Ads tools are included."
-            : "Projects, commissions and export are available. Google Ads tools require Pro."}
-        </p>
+        <p>{s.entitlements.ads ? t("settings.adsOn") : t("settings.adsOff")}</p>
         <button className="secondary" onClick={() => run("account_web")}>
-          {s.entitlements.ads
-            ? "Manage account on the web"
-            : "Upgrade on app.affgrowkit.com"}
+          {s.entitlements.ads ? t("settings.manage") : t("settings.upgrade")}
         </button>
         <button
           className="text-button"
           disabled={busy}
           onClick={() => run("refresh_account")}
         >
-          Refresh plan & quota
+          {t("settings.refresh")}
         </button>
       </section>
       <section className="panel">
-        <h2>Safety brake</h2>
-        <p>
-          For braked, enabled campaigns, each successful sync extends the end
-          date to account today + N days, only when it moves later. New
-          campaigns start with the brake on.
-        </p>
+        <h2>{t("settings.brake")}</h2>
+        <p>{t("settings.brakeBody")}</p>
         <form
           className="inline-form"
           onSubmit={async (e) => {
@@ -458,7 +461,7 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
             await run("brake_days", { days: Number(days) });
           }}
         >
-          <Field label="Brake days (1–90)">
+          <Field label={t("settings.brakeDays")}>
             <input
               type="number"
               min={1}
@@ -468,28 +471,25 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
               onChange={(e) => setDays(e.target.value)}
             />
           </Field>
-          <button disabled={busy}>Save brake days</button>
+          <button disabled={busy}>{t("settings.saveBrake")}</button>
         </form>
       </section>
       <section className="panel">
-        <h2>Google Ads connection</h2>
+        <h2>{t("settings.google")}</h2>
         <p>
           {s.google_connected
-            ? `Connected ${s.google_email || ""}`
-            : "Google Ads is disconnected."}
+            ? t("settings.googleOn", { email: s.google_email || "" })
+            : t("settings.googleOff")}
         </p>
-        <p className="help">
-          Disconnect revokes access. If offline, reconnect to the gateway before
-          trying again. Locally cached data remains available for export.
-        </p>
+        <p className="help">{t("settings.googleHelp")}</p>
         <div className="actions">
           <button
             className="secondary"
             onClick={() => go("Connect Google Ads")}
           >
             {s.google_connected
-              ? "Choose another Ads account"
-              : "Connect Google Ads"}
+              ? t("settings.chooseAccount")
+              : t("settings.connect")}
           </button>
           {s.google_connected && (
             <button
@@ -497,18 +497,15 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
               disabled={busy}
               onClick={() => setConfirm("disconnect")}
             >
-              Disconnect Google Ads
+              {t("settings.disconnect")}
             </button>
           )}
         </div>
       </section>
       <section className="panel">
-        <h2>Gateway</h2>
-        <p>
-          Changing origin signs you out. Credentials are scoped to each gateway
-          and are never forwarded automatically to a new origin.
-        </p>
-        <Field label="Gateway URL">
+        <h2>{t("settings.gateway")}</h2>
+        <p>{t("settings.gatewayBody")}</p>
+        <Field label={t("settings.gatewayUrl")}>
           <input
             type="url"
             value={url}
@@ -520,16 +517,12 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
           disabled={busy || url === s.gateway_url}
           onClick={() => setConfirm("gateway")}
         >
-          Save gateway & sign out
+          {t("settings.saveGateway")}
         </button>
       </section>
       <section className="panel">
-        <h2>Export your local data</h2>
-        <p>
-          Save a JSON file and a ZIP with CSV tables and JSON. Includes
-          projects, campaigns, daily metrics, commissions, account selection,
-          settings and sync history. Credentials are never included.
-        </p>
+        <h2>{t("settings.export")}</h2>
+        <p>{t("settings.exportBody")}</p>
         <button
           className="secondary"
           disabled={busy}
@@ -541,12 +534,12 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
           }}
         >
           <Icon name="file" />
-          Export all data
+          {t("settings.exportAction")}
         </button>
         {exported && (
           <div className="info" role="status">
             <div>
-              Export saved.
+              {t("settings.exportSaved")}
               <p className="file-path">
                 {exported.json_path}
                 <br />
@@ -557,24 +550,16 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
         )}
       </section>
       <section className="panel danger-panel">
-        <h2>Delete account</h2>
-        <p>
-          Manage account deletion on the Account page of our web app. Export
-          your local data first. Disconnect Google Ads here first if you want to
-          revoke access. Existing campaigns keep their status and end dates.
-        </p>
+        <h2>{t("settings.deleteAccount")}</h2>
+        <p>{t("settings.deleteAccountBody")}</p>
         <button className="secondary loss" onClick={() => run("account_web")}>
-          Delete account on the web
+          {t("settings.deleteOnWeb")}
         </button>
       </section>
       <section className="panel danger-panel">
-        <h2>Remove local data from this PC</h2>
-        <p>
-          Remove the current workspace files and its stored credentials from
-          this PC. Your web account stays active. Export first if you need a
-          copy.
-        </p>
-        <Field label="Type DELETE">
+        <h2>{t("settings.remove")}</h2>
+        <p>{t("settings.removeBody")}</p>
+        <Field label={t("settings.typeDelete")}>
           <input value={phrase} onChange={(e) => setPhrase(e.target.value)} />
         </Field>
         <button
@@ -582,17 +567,17 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
           disabled={busy || phrase !== "DELETE"}
           onClick={() => setConfirm("delete")}
         >
-          Remove local data from this PC
+          {t("settings.removeAction")}
         </button>
       </section>
       {confirm && (
         <Confirm
           title={
             confirm === "delete"
-              ? "Permanently remove this local workspace?"
+              ? t("settings.confirmDelete")
               : confirm === "disconnect"
-                ? "Revoke Google Ads access?"
-                : "Change gateway and sign out?"
+                ? t("settings.confirmDisconnect")
+                : t("settings.confirmGateway")
           }
           danger={confirm === "delete"}
           onCancel={() => setConfirm("")}
@@ -611,10 +596,10 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
         >
           <p>
             {confirm === "delete"
-              ? "This cannot be undone. Current-workspace files and credentials will be removed from this PC. Your web account and other local workspaces stay active. Existing Google Ads campaigns keep their status, budgets and end dates."
+              ? t("settings.confirmDeleteBody")
               : confirm === "disconnect"
-                ? "This revokes AffGrowKit’s Google access. It does not pause your campaigns; their existing status and end date remain in effect."
-                : "The current session will be cleared before the new gateway is used. You will need to sign in again."}
+                ? t("settings.confirmDisconnectBody")
+                : t("settings.confirmGatewayBody")}
           </p>
         </Confirm>
       )}

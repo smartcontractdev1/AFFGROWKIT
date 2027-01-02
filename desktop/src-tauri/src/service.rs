@@ -878,6 +878,31 @@ impl Service {
             _ => Err(AppError::invalid("Unknown application command.")),
         }
     }
+    pub fn get_setting(&self, key: &str) -> Result<Value> {
+        self.ui_language_key(key)?;
+        let stored = self.db()?.setting(key, "")?;
+        let value = if stored == "vi" || stored == "en" {
+            json!(stored)
+        } else {
+            Value::Null
+        };
+        Ok(json!({"key": key, "value": value}))
+    }
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<Value> {
+        self.ui_language_key(key)?;
+        if value != "vi" && value != "en" {
+            return Err(AppError::invalid("Language must be vi or en."));
+        }
+        self.db()?.set(key, value)?;
+        Ok(json!({"key": key, "value": value}))
+    }
+    fn ui_language_key(&self, key: &str) -> Result<()> {
+        if key == "ui.language" {
+            Ok(())
+        } else {
+            Err(AppError::invalid("Unknown setting."))
+        }
+    }
     fn brake_days(&self) -> Result<i64> {
         Ok(self.db()?.setting("brake_days", "3")?.parse().unwrap_or(3))
     }
@@ -1337,6 +1362,21 @@ mod tests {
         assert_eq!(out["signed_in"], false);
         assert!(out["user"].is_null());
         assert_eq!(out["campaigns"].as_array().unwrap().len(), 0);
+    }
+    #[test]
+    fn ui_language_is_the_only_setting_command() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = service(d.path().into());
+        assert!(s.set_setting("ui.language", "vi").is_err());
+        login(&mut s, "lang@example.test");
+        assert!(s.set_setting("brake_days", "9").is_err());
+        assert!(s.get_setting("brake_days").is_err());
+        assert!(s.set_setting("ui.language", "fr").is_err());
+        assert!(s.get_setting("ui.language").unwrap()["value"].is_null());
+        assert_eq!(s.set_setting("ui.language", "vi").unwrap()["value"], "vi");
+        assert_eq!(s.get_setting("ui.language").unwrap()["value"], "vi");
+        assert_eq!(s.set_setting("ui.language", "en").unwrap()["value"], "en");
+        assert_eq!(s.db().unwrap().setting("brake_days", "3").unwrap(), "3");
     }
     #[test]
     fn desktop_handoff_keeps_secrets_in_rust_and_cancel_invalidates_it() {

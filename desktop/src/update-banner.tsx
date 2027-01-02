@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useT } from "./i18n";
 
 export function UpdateBanner() {
+  const { t } = useT();
   const [version, setVersion] = useState<string | null>(null);
   const [later, setLater] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,7 +54,7 @@ export function UpdateBanner() {
       }}
     >
       <span>
-        New version {version} is available.
+        {t("update.available", { version })}
         {installError ? ` ${installError}` : ""}
       </span>
       <span style={{ display: "flex", gap: 8 }}>
@@ -62,7 +64,7 @@ export function UpdateBanner() {
           disabled={busy}
           onClick={() => setLater(true)}
         >
-          Later
+          {t("update.later")}
         </button>
         <button
           type="button"
@@ -74,15 +76,13 @@ export function UpdateBanner() {
             try {
               await invoke("install_update");
             } catch {
-              setInstallError(
-                "Could not install the update. Try again when you are online.",
-              );
+              setInstallError(t("update.installFailed"));
             } finally {
               setBusy(false);
             }
           }}
         >
-          Update
+          {t("update.action")}
         </button>
       </span>
     </div>

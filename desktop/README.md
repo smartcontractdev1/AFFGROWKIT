@@ -63,6 +63,14 @@ Settings includes the plan/expiry, brake defaults, gateway, Google revocation, l
 
 The fixed contract is `../docs/gateway-api.md`; it was not changed. No contract conflicts were found. [Tauri command reference](https://v2.tauri.app/develop/calling-rust/) describes the IPC pattern used here.
 
+## Languages
+
+Visible copy lives in `src/i18n/`. `en.ts` is the source catalog. `vi.ts` must match that shape: TypeScript rejects a missing or extra key, and `src/i18n/i18n.test.tsx` checks the two key lists are equal. Call `t("screen.element")` from `useT()`. A count uses `t("campaigns.lastN", { n: 30 })`; English picks `one` when `n` is 1 and `other` otherwise.
+
+To add a string, add the same key to both `en.ts` and `vi.ts`, then use `t` in the component. To add a language, extend `Lang` in `src/i18n/index.ts`, add a catalog that `satisfies` the English type, and add an option on the Settings language control. The saved value is only `vi` or `en`, stored in the workspace `settings` table under `ui.language` by the `get_setting` / `set_setting` commands. The first visit follows the system language (`navigator.language` starting with `vi`). Changing it applies immediately.
+
+Numbers, money and dates use `Intl` for the active language in `src/format.ts`. A missing value stays `-`.
+
 ## Tests and build
 
 From `desktop/`:
@@ -79,7 +87,7 @@ Pop-Location
 npm run tauri build
 ```
 
-Run `. ./scripts/msvc.ps1` first if the shell lacks the compiler environment. Run Cargo from `src-tauri/` so its Rust-version resolver configuration is applied. `cargo test` covers migrations (empty database, 0.1.1 upgrade with rows kept, failed step rollback and backup, newer database rejected, second open is a no-op, three backup files kept), workspace/account isolation, missing vs zero profit, monotonic brakes, CSV parsing and atomic import, paused creation/restoration, OAuth IPC secrecy/denial/expiry, desktop hand-off cancellation/denial/expiry/URL binding/secrecy, Free command guards, account DTO allowlisting, export escaping/no credentials, offline/quota/revocation/local removal, and loopback HTTP header/error handling. Vitest also covers browser sign-in polling/cancel/expiry, Free navigation retaining local tools, the update banner, and the release manifest.
+Run `. ./scripts/msvc.ps1` first if the shell lacks the compiler environment. Run Cargo from `src-tauri/` so its Rust-version resolver configuration is applied. `cargo test` covers migrations (empty database, 0.1.1 upgrade with rows kept, failed step rollback and backup, newer database rejected, second open is a no-op, three backup files kept), workspace/account isolation, missing vs zero profit, monotonic brakes, CSV parsing and atomic import, paused creation/restoration, OAuth IPC secrecy/denial/expiry, desktop hand-off cancellation/denial/expiry/URL binding/secrecy, Free command guards, account DTO allowlisting, export escaping/no credentials, offline/quota/revocation/local removal, loopback HTTP header/error handling, and the `ui.language` setting (`vi` or `en` only). Vitest also covers browser sign-in polling/cancel/expiry, Free navigation retaining local tools, the update banner, the release manifest, equal translation keys, and a language switch.
 
 ## Database upgrades
 

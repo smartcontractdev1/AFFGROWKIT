@@ -37,6 +37,37 @@ async fn execute(
     .await
     .map_err(|_| domain::AppError::local())?
 }
+#[tauri::command]
+async fn get_setting(
+    state: tauri::State<'_, Shared>,
+    key: String,
+) -> domain::Result<serde_json::Value> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .lock()
+            .map_err(|_| domain::AppError::local())?
+            .get_setting(&key)
+    })
+    .await
+    .map_err(|_| domain::AppError::local())?
+}
+#[tauri::command]
+async fn set_setting(
+    state: tauri::State<'_, Shared>,
+    key: String,
+    value: String,
+) -> domain::Result<serde_json::Value> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .lock()
+            .map_err(|_| domain::AppError::local())?
+            .set_setting(&key, &value)
+    })
+    .await
+    .map_err(|_| domain::AppError::local())?
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -55,6 +86,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             execute,
+            get_setting,
+            set_setting,
             updater::update_offer,
             updater::install_update
         ])
