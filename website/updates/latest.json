@@ -1,11 +1,11 @@
 {
-  "version": "0.2.0",
-  "notes": "Vietnamese and English, safer data upgrades, in-app updates, optional anonymous diagnostics.",
-  "pub_date": "2027-01-02T09:11:09.785Z",
+  "version": "0.2.1",
+  "notes": "New Projects page: all program fields, nine statuses, filters and a four-tab editor.",
+  "pub_date": "2027-01-02T09:30:07.520Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTNXRKZHhwQ3JYeEt4YXRNcVZza3FoZU5SLy95VTZDbmx4N2hTbGp1cXV6UWU0djJyZStMMkNsZnFROVdNcm1WTWUrcGF0NXZqUXN4d0l0K2NPeHFCS01XVTRVMXBDVHdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODc5NTEzCWZpbGU6QWZmR3Jvd0tpdF8wLjIuMF94NjQtc2V0dXAuZXhlCm0zcEFlang4WDRQaFpZbzVveWdHd2xoR21rdUIyU3N0V3lRZjh5YjZTNVlCaWZHUG53K0gzR2JtMi8vSUlJS1hpUTJEZWZMSDJLUWplczFKK1d3NENRPT0K",
-      "url": "https://affgrowkit.com/download/AffGrowKit_0.2.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTNXRKZHhwQ3JYeEJ0VnpjR3UxYXloZ2E4NENWQm9yREpnb2NzNEpJMHp2OEhhNU15M2JZR3h6WmlVNFExOU0wRzVqcTRnemtzbWo0a01jSlJ1V2sxaW1LZlllSldVYmdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODgyMTk3CWZpbGU6QWZmR3Jvd0tpdF8wLjIuMV94NjQtc2V0dXAuZXhlCkRvL1JQbWVGUXdxYUF6bGc5dGFiNlNPWFlOZHl5SE92eVl2aUp2SVMxMXZnQ1hNdXYyQXJkQTErYjdDK3IweTUrMC9LbVZEQzgyd2pJT294THF4c0RBPT0K",
+      "url": "https://affgrowkit.com/download/AffGrowKit_0.2.1_x64-setup.exe"
     }
   }
 }
