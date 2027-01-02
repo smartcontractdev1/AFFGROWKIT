@@ -19,6 +19,10 @@ MAX_ITEMS = 50
 MAX_COUNT = 10_000
 MAX_BODY_BYTES = 16 * 1024
 MAX_POSTS_PER_DAY = 20
+# All installs together. Stops a flood of made-up install ids from growing the DB.
+MAX_POSTS_ALL_INSTALLS_PER_DAY = 5_000
+# The desktop keeps unsent days for at most 30 days; a day outside this window is refused.
+MAX_DAY_AGE = 31
 KEEP_DAYS = 90
 
 _UUID4 = re.compile(
@@ -54,6 +58,8 @@ def ingest(db: Session, raw: bytes, parsed: object, now: datetime) -> None:
     if system not in {"windows", "macos"}:
         raise invalid_request("os must be windows or macos.")
     day = _day(body["day"])
+    if not (now.date() - timedelta(days=MAX_DAY_AGE)).isoformat() <= day <= (now.date() + timedelta(days=1)).isoformat():
+        raise invalid_request("day is outside the accepted window.")
     events = _items(body["events"], "events", _event)
     errors = _items(body["errors"], "errors", _error)
     purge_old_telemetry(db, now)
@@ -70,6 +76,13 @@ def ingest(db: Session, raw: bytes, parsed: object, now: datetime) -> None:
     )
     if posts >= MAX_POSTS_PER_DAY:
         raise quota_exceeded(_seconds_until(end, now), "Too many diagnostic reports today.")
+    all_posts = (
+        db.query(TelemetryHit)
+        .filter(TelemetryHit.created_at >= start, TelemetryHit.created_at < end)
+        .count()
+    )
+    if all_posts >= MAX_POSTS_ALL_INSTALLS_PER_DAY:
+        raise quota_exceeded(_seconds_until(end, now), "Diagnostics are paused for today.")
     for name, count in events:
         _add(db, install_id, day, "event", name, "", "", app_version, system, count)
     for code, command, count in errors:

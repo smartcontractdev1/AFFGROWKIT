@@ -161,3 +161,19 @@ def test_oversized_body_is_rejected(world):
         headers={"content-type": "application/json"},
     )
     assert rejected.status_code == 400
+
+
+def test_day_outside_window_is_rejected(world):
+    today = world.clock.now().date()
+    for day in (today + timedelta(days=2), today - timedelta(days=32)):
+        r = world.client.post("/v1/telemetry", json=body(day=day.isoformat()))
+        assert r.status_code == 400, day
+    assert world.client.post("/v1/telemetry", json=body(day=today.isoformat())).status_code == 204
+
+
+def test_all_installs_share_a_daily_cap(world, monkeypatch):
+    monkeypatch.setattr("gateway.telemetry.MAX_POSTS_ALL_INSTALLS_PER_DAY", 2)
+    day = world.clock.now().date().isoformat()
+    ids = [f"{n}1111111-1111-4111-8111-111111111111" for n in (2, 3, 4)]
+    codes = [world.client.post("/v1/telemetry", json=body(install_id=i, day=day)).status_code for i in ids]
+    assert codes == [204, 204, 429]
