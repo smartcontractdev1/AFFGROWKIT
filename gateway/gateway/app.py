@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from gateway.accounts import (
     KIND_DESKTOP,
@@ -47,6 +47,7 @@ from gateway.errors import (
     unauthorized,
 )
 from gateway.google_ads import run_command
+from gateway.telemetry import ingest as ingest_telemetry
 from gateway.google_client import build_ads_client
 from gateway.google_errors import map_google_exception
 from gateway.google_oauth import OAuthHttp, build_auth_url, exchange_code, new_code_verifier, revoke_token
@@ -539,6 +540,23 @@ def create_app(
             return result
         finally:
             database.close()
+
+    @app.post("/v1/telemetry", status_code=204)
+    async def telemetry_route(request: Request):
+        # No session, no user id, no client address. A bearer token is ignored.
+        raw = await request.body()
+        if not raw:
+            raise invalid_request("Body must be JSON.")
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            raise invalid_request("Body must be JSON.") from None
+        database = db()
+        try:
+            ingest_telemetry(database, raw, parsed, app.state.now())
+        finally:
+            database.close()
+        return Response(status_code=204)
 
     return app
 

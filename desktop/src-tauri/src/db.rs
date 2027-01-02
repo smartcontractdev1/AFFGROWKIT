@@ -234,7 +234,7 @@ mod tests {
         let db = Db::open(&p).unwrap();
         assert_eq!(db.setting("brake_days", "").unwrap(), "3");
         let count:i64=db.conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",[],|r|r.get(0)).unwrap();
-        assert_eq!(count, 8);
+        assert_eq!(count, 9);
     }
     #[test]
     fn import_is_atomic_and_profit_tracks_recorded_zero() {

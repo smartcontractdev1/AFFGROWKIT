@@ -37,7 +37,7 @@ export const en = {
     noAccount: "No Ads account selected",
     connectHint: "Connect Google Ads to get started",
     footerLocal: "Local data · Windows protected credentials",
-    footerBeta: "Private beta · v0.1.1",
+    footerBeta: "Private beta · v{version}",
     working: "Working",
   },
   boot: {
@@ -469,6 +469,16 @@ export const en = {
       "This revokes AffGrowKit’s Google access. It does not pause your campaigns; their existing status and end date remain in effect.",
     confirmGatewayBody:
       "The current session will be cleared before the new gateway is used. You will need to sign in again.",
+  },
+  telemetry: {
+    title: "Send anonymous diagnostics?",
+    body: "AffGrowKit can send a random install id, the app version, the operating system, how often you use each feature, and error codes. It does not send Google Ads data, campaign content, your email, or file paths. You can change this in Settings at any time.",
+    yes: "Agree",
+    no: "No",
+    settingsTitle: "Anonymous diagnostics",
+    settingsBody: "Turn anonymous error reports and feature counts on or off. Turning this off deletes reports that have not been sent yet.",
+    crashTitle: "This screen hit a problem.",
+    crashBody: "Your data is still on this PC. Close AffGrowKit and open it again.",
   },
   update: {
     available: "New version {version} is available.",

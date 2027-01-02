@@ -18,6 +18,14 @@ pub trait Gateway: Send {
         ))
     }
     fn restore(&mut self, _customer: &str, _campaigns: Vec<Campaign>) {}
+    #[cfg(test)]
+    fn drain_telemetry(&mut self) -> Vec<Value> {
+        Vec::new()
+    }
+    #[cfg(test)]
+    fn telemetry_used_credentials(&self) -> bool {
+        false
+    }
 }
 pub struct HttpGateway {
     base: String,
@@ -137,6 +145,10 @@ pub struct MockGateway {
     pub(crate) email: String,
     pub pro: bool,
     desktop_claims: BTreeMap<String, std::time::Instant>,
+    #[cfg(test)]
+    telemetry: Vec<Value>,
+    #[cfg(test)]
+    telemetry_authed: bool,
 }
 impl MockGateway {
     pub fn new() -> Self {
@@ -148,6 +160,10 @@ impl MockGateway {
             email: "demo@affgrowkit.test".into(),
             pro: std::env::var("AFFGROWKIT_MOCK_PLAN").ok().as_deref() != Some("free"),
             desktop_claims: BTreeMap::new(),
+            #[cfg(test)]
+            telemetry: Vec::new(),
+            #[cfg(test)]
+            telemetry_authed: false,
         }
     }
     fn seed(customer: &str) -> Vec<Campaign> {
@@ -240,6 +256,20 @@ impl Gateway for MockGateway {
         }
         if self.scenario == "forbidden_locked" {
             return Err(safe_error("forbidden_locked", None));
+        }
+        if path == "/v1/telemetry" {
+            #[cfg(test)]
+            {
+                if session.is_some() || refresh.is_some() {
+                    self.telemetry_authed = true;
+                }
+                self.telemetry.push(body);
+            }
+            #[cfg(not(test))]
+            {
+                let _ = (session, refresh, body);
+            }
+            return Ok(json!({}));
         }
         if path == "/v1/auth/desktop/begin" {
             self.next_id += 1;
@@ -417,6 +447,14 @@ impl Gateway for MockGateway {
                 }
             }
         }
+    }
+    #[cfg(test)]
+    fn drain_telemetry(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.telemetry)
+    }
+    #[cfg(test)]
+    fn telemetry_used_credentials(&self) -> bool {
+        self.telemetry_authed
     }
 }
 fn sum(mut values: impl Iterator<Item = Option<i64>>) -> Option<i64> {

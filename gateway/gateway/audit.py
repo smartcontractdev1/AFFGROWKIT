@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from gateway.db import AuditLog, DesktopHandoff
+from gateway.telemetry import purge_old_telemetry
 
 PURGE_AFTER_DAYS = 90
 PURGE_INTERVAL_SECONDS = 24 * 60 * 60
@@ -59,3 +60,4 @@ def purge_expired_handoffs(db: Session, now: datetime) -> int:
 def daily_cleanup(db: Session, now: datetime) -> None:
     purge_old_audits(db, now)
     purge_expired_handoffs(db, now)
+    purge_old_telemetry(db, now)

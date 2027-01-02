@@ -4,6 +4,7 @@ mod domain;
 mod gateway;
 mod migrations;
 mod service;
+mod telemetry;
 mod updater;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -68,7 +69,21 @@ async fn set_setting(
     .await
     .map_err(|_| domain::AppError::local())?
 }
+#[tauri::command]
+async fn report_ui_crash(state: tauri::State<'_, Shared>) -> domain::Result<()> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .lock()
+            .map_err(|_| domain::AppError::local())?
+            .note_error("ui_crash", "ui");
+        Ok(())
+    })
+    .await
+    .map_err(|_| domain::AppError::local())?
+}
 fn main() {
+    telemetry::install_panic_hook();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -88,6 +103,7 @@ fn main() {
             execute,
             get_setting,
             set_setting,
+            report_ui_crash,
             updater::update_offer,
             updater::install_update
         ])

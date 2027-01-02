@@ -95,6 +95,33 @@ class RateHit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
 
 
+class TelemetryDaily(Base):
+    """Anonymous daily counts. No user, email, IP, customer, or message column."""
+
+    __tablename__ = "telemetry_daily"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    install_id: Mapped[str] = mapped_column(String(36), index=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    name: Mapped[str] = mapped_column(String(40))
+    code: Mapped[str] = mapped_column(String(40))
+    command: Mapped[str] = mapped_column(String(64))
+    app_version: Mapped[str] = mapped_column(String(32))
+    os: Mapped[str] = mapped_column(String(8))
+    count: Mapped[int] = mapped_column(Integer)
+
+
+class TelemetryHit(Base):
+    """Rate-limit marks for one install. The client address is not stored."""
+
+    __tablename__ = "telemetry_hits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    install_id: Mapped[str] = mapped_column(String(36), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
 def make_engine(settings: Settings):
     db_path = Path(settings.gateway_db_path)
     if not db_path.is_absolute():

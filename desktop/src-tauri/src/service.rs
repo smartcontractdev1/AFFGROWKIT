@@ -179,7 +179,10 @@ impl Service {
         )))
     }
     fn db(&self) -> Result<Db> {
-        Db::open(&self.db_path()?)
+        let path = self.db_path()?;
+        let db = Db::open(&path)?;
+        crate::telemetry::remember_db(&path);
+        Ok(db)
     }
     fn restore_mock(&mut self) -> Result<()> {
         if !self.mock || self.user.is_none() {
@@ -285,11 +288,13 @@ impl Service {
             }
         }
         self.restore_mock()?;
+        self.note_event("app_open");
+        let _ = self.flush_telemetry();
         self.snapshot()
     }
     pub fn snapshot(&self) -> Result<Value> {
         let signed = self.user.is_some() && self.vault.get(&self.session_key())?.is_some();
-        let mut out = json!({"signed_in":signed,"user":self.user,"mock":self.mock,"scenario":self.scenario,"gateway_url":self.config.gateway_url,"google_connected":false,"selection":null,"campaigns":[],"projects":[],"commissions":[],"brake_days":3,"period_days":30,"last_sync":null,"notice":self.notice,"quota":self.quota});
+        let mut out = json!({"signed_in":signed,"user":self.user,"mock":self.mock,"scenario":self.scenario,"gateway_url":self.config.gateway_url,"google_connected":false,"selection":null,"campaigns":[],"projects":[],"commissions":[],"brake_days":3,"period_days":30,"last_sync":null,"notice":self.notice,"quota":self.quota,"app_version":env!("CARGO_PKG_VERSION"),"telemetry_consent":null});
         out["plan"] = self.plan.clone();
         out["entitlements"] = self.entitlements.clone();
         out["web_app_url"] = json!(web_app_url(&self.config.gateway_url));
@@ -303,6 +308,10 @@ impl Service {
         out["brake_days"] = json!(db.setting("brake_days", "3")?.parse::<i64>().unwrap_or(3));
         out["selection"] = json!(a);
         out["google_email"] = json!(db.setting("google_email", "")?);
+        let consent = db.setting("telemetry.consent", "")?;
+        if consent == "yes" || consent == "no" {
+            out["telemetry_consent"] = json!(consent);
+        }
         if let Some(a) = a {
             let days = db
                 .setting(&format!("report_days:{}", a.customer_id), "30")?
@@ -327,7 +336,24 @@ impl Service {
         }
         Ok(out)
     }
+    fn logout(&mut self) -> Result<Value> {
+        self.desktop_session_issued = false;
+        let _ = self.call("POST", "/v1/auth/logout", json!({}), false);
+        self.vault.delete(&self.session_key())?;
+        self.user = None;
+        self.config.last_user = None;
+        self.pending = None;
+        self.desktop_pending = None;
+        self.preview = None;
+        self.save_config()?;
+        self.snapshot()
+    }
     pub fn execute(&mut self, action: &str, p: Value) -> Result<Value> {
+        let result = self.execute_inner(action, p);
+        self.observe(action, &result);
+        result
+    }
+    fn execute_inner(&mut self, action: &str, p: Value) -> Result<Value> {
         self.notice = None;
         if [
             "google_begin",
@@ -441,7 +467,7 @@ impl Service {
                 // revoke its new session and clear the local credential as well.
                 if self.desktop_session_issued {
                     self.desktop_session_issued = false;
-                    return self.execute("logout", json!({}));
+                    return self.logout();
                 }
                 Ok(json!({}))
             }
@@ -452,16 +478,10 @@ impl Service {
                 ))?;
                 Ok(json!({}))
             }
-            "logout" => {
-                self.desktop_session_issued = false;
-                let _ = self.call("POST", "/v1/auth/logout", json!({}), false);
-                self.vault.delete(&self.session_key())?;
-                self.user = None;
-                self.config.last_user = None;
-                self.pending = None;
-                self.desktop_pending = None;
-                self.preview = None;
-                self.save_config()?;
+            "logout" => self.logout(),
+            "telemetry_consent" => {
+                let value = field(&p, "value")?;
+                self.set_setting("telemetry.consent", value)?;
                 self.snapshot()
             }
             "gateway" => {
@@ -879,29 +899,102 @@ impl Service {
         }
     }
     pub fn get_setting(&self, key: &str) -> Result<Value> {
-        self.ui_language_key(key)?;
+        let allowed = match key {
+            "ui.language" => ["vi", "en"].as_slice(),
+            "telemetry.consent" => ["yes", "no"].as_slice(),
+            _ => return Err(AppError::invalid("Unknown setting.")),
+        };
         let stored = self.db()?.setting(key, "")?;
-        let value = if stored == "vi" || stored == "en" {
+        let value = if allowed.contains(&stored.as_str()) {
             json!(stored)
         } else {
             Value::Null
         };
         Ok(json!({"key": key, "value": value}))
     }
-    pub fn set_setting(&self, key: &str, value: &str) -> Result<Value> {
-        self.ui_language_key(key)?;
-        if value != "vi" && value != "en" {
-            return Err(AppError::invalid("Language must be vi or en."));
+    pub fn set_setting(&mut self, key: &str, value: &str) -> Result<Value> {
+        match key {
+            "ui.language" => {
+                if value != "vi" && value != "en" {
+                    return Err(AppError::invalid("Language must be vi or en."));
+                }
+                self.db()?.set(key, value)?;
+                let name = if value == "vi" {
+                    "language_vi"
+                } else {
+                    "language_en"
+                };
+                self.note_event(name);
+            }
+            "telemetry.consent" => {
+                if value != "yes" && value != "no" {
+                    return Err(AppError::invalid("Consent must be yes or no."));
+                }
+                let db = self.db()?;
+                db.set(key, value)?;
+                if value == "no" {
+                    crate::telemetry::clear_queue(&db)?;
+                }
+                drop(db);
+                if value == "yes" {
+                    let _ = self.flush_telemetry();
+                }
+            }
+            _ => return Err(AppError::invalid("Unknown setting.")),
         }
-        self.db()?.set(key, value)?;
         Ok(json!({"key": key, "value": value}))
     }
-    fn ui_language_key(&self, key: &str) -> Result<()> {
-        if key == "ui.language" {
-            Ok(())
-        } else {
-            Err(AppError::invalid("Unknown setting."))
+    pub fn note_event(&mut self, name: &str) {
+        let Ok(db) = self.db() else { return };
+        let day = Utc::now().date_naive().to_string();
+        let _ = crate::telemetry::bump_event(&db, &day, name);
+    }
+    pub fn note_error(&mut self, code: &str, command: &str) {
+        let Ok(db) = self.db() else { return };
+        let day = Utc::now().date_naive().to_string();
+        let _ = crate::telemetry::bump_error(&db, &day, code, command);
+    }
+    fn observe(&mut self, action: &str, result: &Result<Value>) {
+        match result {
+            Ok(value) => {
+                if let Some(name) = crate::telemetry::event_for(action, value) {
+                    self.note_event(name);
+                }
+            }
+            Err(error) => self.note_error(&error.code, action),
         }
+    }
+    fn flush_telemetry(&mut self) -> Result<()> {
+        let db = self.db()?;
+        if db.setting("telemetry.consent", "")? != "yes" {
+            return Ok(());
+        }
+        let today = Utc::now().date_naive().to_string();
+        if db.setting("telemetry.sent_on", "")? == today {
+            return Ok(());
+        }
+        let reports = crate::telemetry::pending_reports(&db, &self.dir, &today)?;
+        if reports.is_empty() {
+            return Ok(());
+        }
+        drop(db);
+        for report in &reports {
+            match self
+                .gateway
+                .request("POST", "/v1/telemetry", report.body.clone(), None, None)
+            {
+                Ok(_) => {
+                    if let Ok(db) = self.db() {
+                        let _ = crate::telemetry::forget_day(&db, &report.day);
+                    }
+                }
+                Err(_) => return Ok(()),
+            }
+        }
+        if let Ok(db) = self.db() {
+            let _ = db.set("telemetry.sent_on", &today);
+        }
+        Ok(())
     }
     fn brake_days(&self) -> Result<i64> {
         Ok(self.db()?.setting("brake_days", "3")?.parse().unwrap_or(3))
@@ -1377,6 +1470,77 @@ mod tests {
         assert_eq!(s.get_setting("ui.language").unwrap()["value"], "vi");
         assert_eq!(s.set_setting("ui.language", "en").unwrap()["value"], "en");
         assert_eq!(s.db().unwrap().setting("brake_days", "3").unwrap(), "3");
+        assert!(s.set_setting("telemetry.consent", "maybe").is_err());
+        assert!(s.get_setting("telemetry.consent").unwrap()["value"].is_null());
+        assert_eq!(
+            s.set_setting("telemetry.consent", "no").unwrap()["value"],
+            "no"
+        );
+    }
+    #[test]
+    fn telemetry_waits_for_consent_and_the_payload_has_no_private_fields() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = service(d.path().into());
+        login(&mut s, "hidden@example.test");
+        assert!(s.execute("brake_days", json!({"days": 0})).is_err());
+        s.flush_telemetry().unwrap();
+        assert!(s.gateway.drain_telemetry().is_empty());
+        assert_eq!(queued(&s), 0);
+        s.set_setting("telemetry.consent", "yes").unwrap();
+        assert!(s.execute("brake_days", json!({"days": 0})).is_err());
+        assert!(queued(&s) >= 1);
+        s.set_setting("telemetry.consent", "no").unwrap();
+        assert_eq!(queued(&s), 0);
+        assert!(s.gateway.drain_telemetry().is_empty());
+        s.set_setting("telemetry.consent", "yes").unwrap();
+        let day = (Utc::now().date_naive() - Duration::days(2)).to_string();
+        s.db()
+            .unwrap()
+            .conn
+            .execute(
+                "INSERT INTO telemetry_queue(day,kind,name,code,command,count) VALUES(?1,'event','campaign_sync','','',2),(?1,'error','','invalid_request','brake_days',1)",
+                [&day],
+            )
+            .unwrap();
+        s.db()
+            .unwrap()
+            .set("google_email", "hidden@example.test")
+            .unwrap();
+        s.flush_telemetry().unwrap();
+        let posted = s.gateway.drain_telemetry();
+        assert_eq!(posted.len(), 1);
+        let text = posted[0].to_string();
+        for leaked in [
+            "hidden@example.test",
+            "Brake days",
+            "message",
+            "customer",
+            "@",
+        ] {
+            assert!(!text.contains(leaked), "{leaked} in {text}");
+        }
+        assert!(!s.gateway.telemetry_used_credentials());
+        let mut keys = posted[0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        keys.sort();
+        assert_eq!(
+            keys,
+            vec!["app_version", "day", "errors", "events", "install_id", "os"]
+        );
+        assert_eq!(posted[0]["events"][0]["name"], "campaign_sync");
+        assert_eq!(posted[0]["errors"][0]["command"], "brake_days");
+        assert!(posted[0]["errors"][0].get("message").is_none());
+    }
+    fn queued(s: &Service) -> i64 {
+        s.db()
+            .unwrap()
+            .conn
+            .query_row("SELECT COUNT(*) FROM telemetry_queue", [], |row| row.get(0))
+            .unwrap()
     }
     #[test]
     fn desktop_handoff_keeps_secrets_in_rust_and_cancel_invalidates_it() {

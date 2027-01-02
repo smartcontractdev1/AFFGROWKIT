@@ -109,6 +109,21 @@ Each command counts its Google operations toward the user's daily quota.
 
 Numbers Google does not return stay `null` (never 0). Money is always micros of the account currency.
 
+## Anonymous diagnostics
+
+`POST /v1/telemetry` does not require a session. A bearer token is ignored and is not stored.
+The gateway does not read the client address into this table. Body, at most 16 KB, with exactly these fields:
+
+```json
+{"install_id":"<uuid v4>","app_version":"0.1.1","os":"windows","day":"2026-12-24","events":[{"name":"app_open","count":1}],"errors":[{"code":"offline","command":"sync","count":1}]}
+```
+
+`os` is `windows` or `macos`. `name` is one of: `app_open`, `sign_in`, `ads_connect`, `campaign_sync`, `keyword_lookup`, `campaign_create`, `campaign_status`, `budget_change`, `commission_import`, `export`, `language_vi`, `language_en`, `update_install`. `code` matches `^[a-z_]{1,40}$`. `command` is a desktop or Ads command name, or `ui`, or `panic`. `count` is an integer from 1 to 10000. Each list has at most 50 items. Any other field is `400 invalid_request`.
+
+Rows accumulate in `telemetry_daily` by install, day, kind, name, code, command, version, and OS. There is no user id, email, IP, customer id, or error text. More than 20 posts for one install on one UTC day returns `429 quota_exceeded`. Rows older than 90 days are deleted when a report is stored and during the daily cleanup. Success is `204` with an empty body.
+
+`python -m gateway.admin telemetry [days]` prints active installs per day, the top events, and the top errors (`code`, `command`, version). `days` defaults to 7.
+
 ## Limits and audit
 
 - Per-user daily operation quota (default 1500, configurable) and per-minute rate limit; admin CLI can lock / unlock
