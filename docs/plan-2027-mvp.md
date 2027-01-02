@@ -137,9 +137,10 @@ Sau đó: v1.1 brandkw + tạo camp chuẩn (2–3 sprint), v1.2 MCP (1–2 spri
 - Mỗi tính năng: test tự động, review trước khi gộp; cập nhật tài liệu cùng commit.
 - Quyết định sản phẩm luôn hỏi anh; quyết định kỹ thuật tôi tự chốt và ghi lại.
 
-## 9. Câu hỏi còn mở
-1. **Bí quyết trong engine**: chấp nhận đóng gói thư viện Python vào app (dễ, có thể bị dịch ngược) hay giữ phần luật / prompt quan trọng trên cloud (an toàn hơn, engine cần mạng)?
-2. Network nào làm trước: chờ khảo sát, hay anh chốt luôn theo kinh nghiệm?
-3. Tên gọi trong app: "Dự án / Camp" (như hệ thống) hay "Program / Campaign" (chuẩn quốc tế, dễ dịch)?
+## 9. Quyết định của chủ dự án (02/01/2027)
+1. **Bí quyết trong engine:** chấp nhận đóng gói thư viện Python vào app để làm đơn giản (chấp nhận rủi ro dịch ngược).
+2. **5 network đầu, theo số liệu thật của hệ thống cá nhân** (camp / dự án đã chạy): GoAffPro 192 / 159, UpPromote 55 / 47 (nhiều hoa hồng nhất), FirstPromoter 14 / 10, Rewardful 14 / 10, Refersion 13 / 9. `affiliate-apply-report` đã có adapter cho cả 5. S4 làm GoAffPro + UpPromote, S5 làm 3 network còn lại.
+   Lưu ý S4: một số portal đăng nhập bằng link gửi qua mail (hệ thống cá nhân đọc hộp mail trên VPS); trên máy người dùng cần cách khác (người dùng dán link, hoặc plugin đọc hộp mail của họ). Thư viện cũng có phần giải captcha dùng dịch vụ trả phí; cần chốt khi làm S4.
+3. **Tên gọi theo chuẩn quốc tế:** Program, Campaign, Commission, Network… trong code, cơ sở dữ liệu và bản tiếng Anh; bản tiếng Việt dịch qua khoá dịch.
 
 Nguồn tra cứu thị trường: so sánh giá ClickMagick / RedTrack / Voluum (upstackdata.com, thefunnelroad.com, voluum.com/blog), Strackr (ventureharbour.com, feedico.io), payOS / SePay (payos.vn, sepay.vn).
