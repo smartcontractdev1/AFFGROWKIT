@@ -1,7 +1,21 @@
 use crate::domain::{AppError, Result};
+use crate::service::Service;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
+
+fn note_update(app: &AppHandle, ok: bool) {
+    let Some(state) = app.try_state::<Arc<Mutex<Service>>>() else {
+        return;
+    };
+    let Ok(mut guard) = state.lock() else { return };
+    if ok {
+        guard.note_event("update_install");
+    } else {
+        guard.note_error("update_failed", "install_update");
+    }
+}
 
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const LOG_LIMIT: u64 = 256 * 1024;
@@ -102,12 +116,14 @@ pub fn update_offer(app: AppHandle) -> Option<String> {
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<()> {
     let updater = app.updater().map_err(|_| {
+        note_update(&app, false);
         AppError::new(
             "update_failed",
             "Could not start the updater. Your current version is unchanged.",
         )
     })?;
     let Some(update) = updater.check().await.map_err(|_| {
+        note_update(&app, false);
         AppError::new(
             "update_failed",
             "Could not download the update. Check your connection and try again.",
@@ -120,10 +136,12 @@ pub async fn install_update(app: AppHandle) -> Result<()> {
         .download_and_install(|_, _| {}, || {})
         .await
         .map_err(|_| {
+            note_update(&app, false);
             AppError::new(
                 "update_failed",
                 "Could not install the update. Your current version is unchanged.",
             )
         })?;
+    note_update(&app, true);
     app.restart();
 }

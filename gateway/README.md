@@ -35,11 +35,15 @@ Admin, from the same directory:
 .venv\Scripts\python -m gateway.admin plan user@example.com
 .venv\Scripts\python -m gateway.admin plan user@example.com pro 2027-01-31
 .venv\Scripts\python -m gateway.admin plan user@example.com free
+.venv\Scripts\python -m gateway.admin telemetry
+.venv\Scripts\python -m gateway.admin telemetry 7
 ```
 
 `quota` with one argument prints today's use and the limit. A second argument sets that user's daily limit.
 
 `plan` with only the email prints the stored plan. `pro` sets the plan; the date is optional and is stored as 00:00:00 UTC on that day. After that instant the plan counts as `free`. `free` clears the expiry. There is no payment in this phase.
+
+`telemetry` prints anonymous diagnostics for the last 7 UTC days, or the number of days you pass (1–366): active installs per day, top feature counts, and top error codes with the command and app version. It does not print install ids, emails, or addresses. `POST /v1/telemetry` is unauthenticated and rate-limited to 20 requests per install per UTC day. Rows older than 90 days are deleted. Add an event name in `gateway/telemetry_catalog.py` and the same name in `desktop/src-tauri/src/telemetry.rs`.
 
 ## Known limits (phase A)
 

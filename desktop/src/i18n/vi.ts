@@ -39,7 +39,7 @@ export const vi = {
     noAccount: "Chưa chọn tài khoản Ads",
     connectHint: "Kết nối Google Ads để bắt đầu",
     footerLocal: "Dữ liệu trên máy · credential được Windows bảo vệ",
-    footerBeta: "Private beta · v0.1.1",
+    footerBeta: "Private beta · v{version}",
     working: "Đang xử lý",
   },
   boot: {
@@ -460,6 +460,16 @@ export const vi = {
       "Thao tác này thu hồi quyền Google của AffGrowKit. Camp không bị tạm dừng; trạng thái và ngày kết thúc hiện tại vẫn giữ.",
     confirmGatewayBody:
       "Phiên hiện tại được xóa trước khi dùng gateway mới. Bạn cần đăng nhập lại.",
+  },
+  telemetry: {
+    title: "Gửi báo lỗi và số liệu sử dụng ẩn danh?",
+    body: "AffGrowKit có thể gửi mã cài đặt ngẫu nhiên, phiên bản app, hệ điều hành, số lần dùng từng tính năng và mã lỗi. Không gửi dữ liệu Google Ads, nội dung camp, email hay đường dẫn file. Đổi lại trong Settings bất cứ lúc nào.",
+    yes: "Đồng ý",
+    no: "Không",
+    settingsTitle: "Báo lỗi ẩn danh",
+    settingsBody: "Bật hoặc tắt báo lỗi và số lần dùng tính năng. Tắt thì xóa các báo cáo chưa gửi.",
+    crashTitle: "Màn hình này gặp lỗi.",
+    crashBody: "Dữ liệu vẫn nằm trên máy này. Đóng AffGrowKit rồi mở lại.",
   },
   update: {
     available: "Đã có phiên bản {version}.",

@@ -20,6 +20,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "002_app_meta",
         sql: include_str!("../migrations/002_app_meta.sql"),
     },
+    Migration {
+        version: 3,
+        name: "003_telemetry",
+        sql: include_str!("../migrations/003_telemetry.sql"),
+    },
 ];
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -238,18 +243,18 @@ mod tests {
             .unwrap()
             .collect::<std::result::Result<_, _>>()
             .unwrap();
-        assert_eq!(names, vec!["001_initial", "002_app_meta"]);
+        assert_eq!(names, vec!["001_initial", "002_app_meta", "003_telemetry"]);
         let backups = backup_names(temp.path(), "fresh.sqlite3");
         drop(db);
         let db = crate::db::Db::open(&path).unwrap();
-        assert_eq!(user_version(&db.conn), 2);
+        assert_eq!(user_version(&db.conn), 3);
         let rows: i64 = db
             .conn
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(rows, 2);
+        assert_eq!(rows, 3);
         drop(db);
         assert_eq!(backup_names(temp.path(), "fresh.sqlite3"), backups);
     }
@@ -275,7 +280,7 @@ mod tests {
             .unwrap();
         }
         let db = crate::db::Db::open(&path).unwrap();
-        assert_eq!(user_version(&db.conn), 2);
+        assert_eq!(user_version(&db.conn), 3);
         let name: String = db
             .conn
             .query_row("SELECT name FROM projects WHERE id=1", [], |row| row.get(0))
@@ -292,6 +297,7 @@ mod tests {
             .unwrap();
         assert_eq!(recorded, "002_app_meta");
         assert!(path.with_file_name("legacy.sqlite3.before-v2.db").exists());
+        assert!(path.with_file_name("legacy.sqlite3.before-v3.db").exists());
         assert!(!path.with_file_name("legacy.sqlite3.before-v1.db").exists());
     }
 

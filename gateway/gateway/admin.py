@@ -11,6 +11,7 @@ from gateway.config import load_settings
 from gateway.db import User, init_db, make_engine, make_session_factory
 from gateway.errors import ConfigError, invalid_request
 from gateway.limits import limit_for, used_today
+from gateway.telemetry import report as telemetry_report
 
 
 def _print_plan(user: User) -> None:
@@ -53,6 +54,30 @@ def _plan(db, user: User, args: list[str]) -> int:
     return 0
 
 
+def _telemetry(settings, args: list[str]) -> int:
+    if len(args) > 1:
+        print("Usage: python -m gateway.admin telemetry [days]", file=sys.stderr)
+        return 1
+    days = 7
+    if args:
+        try:
+            days = int(args[0])
+        except ValueError:
+            print("days must be an integer from 1 to 366.", file=sys.stderr)
+            return 1
+        if days < 1 or days > 366:
+            print("days must be an integer from 1 to 366.", file=sys.stderr)
+            return 1
+    engine = make_engine(settings)
+    init_db(engine)
+    db = make_session_factory(engine)()
+    try:
+        print(telemetry_report(db, utcnow(), days))
+        return 0
+    finally:
+        db.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -60,14 +85,25 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    if not args or args[0] not in {"lock", "unlock", "quota", "plan"} or len(args) < 2:
+    if not args or args[0] not in {"lock", "unlock", "quota", "plan", "telemetry"}:
         print(
             "Usage: python -m gateway.admin lock|unlock|quota <email> [daily_limit]\n"
-            "       python -m gateway.admin plan <email> [free|pro [YYYY-MM-DD]]",
+            "       python -m gateway.admin plan <email> [free|pro [YYYY-MM-DD]]\n"
+            "       python -m gateway.admin telemetry [days]",
             file=sys.stderr,
         )
         return 1
     action = args[0]
+    if action == "telemetry":
+        return _telemetry(settings, args[1:])
+    if len(args) < 2:
+        print(
+            "Usage: python -m gateway.admin lock|unlock|quota <email> [daily_limit]\n"
+            "       python -m gateway.admin plan <email> [free|pro [YYYY-MM-DD]]\n"
+            "       python -m gateway.admin telemetry [days]",
+            file=sys.stderr,
+        )
+        return 1
     try:
         email = normalize_email(args[1])
     except invalid_request as exc:

@@ -70,6 +70,8 @@ export type Snapshot = {
   plan: { code: "free" | "pro"; expires_at: string | null };
   entitlements: { ads: boolean };
   web_app_url: string;
+  app_version?: string;
+  telemetry_consent?: "yes" | "no" | null;
 };
 export type Run = <T = Snapshot>(
   action: string,

@@ -7,6 +7,7 @@ import { Projects, Keywords, CreateCampaign } from "./screens-tools";
 import { Commissions, Settings } from "./screens-data";
 import { UpdateBanner } from "./update-banner";
 import { useT, type Key } from "./i18n";
+import { TelemetryPrompt } from "./telemetry-ui";
 const pages: [string, string, Key][] = [
   ["Campaigns", "chart", "nav.campaigns"],
   ["Projects", "grid", "nav.projects"],
@@ -115,6 +116,11 @@ export default function App() {
         </div>
       </aside>
       <div className="workspace">
+        {s.telemetry_consent === null && (
+          <TelemetryPrompt
+            onChoose={(value) => void run("telemetry_consent", { value })}
+          />
+        )}
         <UpdateBanner />
         <header className="app-header">
           <div className="breadcrumb">
@@ -230,7 +236,7 @@ export default function App() {
               <Icon name="computer" size={15} />
               {t("nav.footerLocal")}
             </span>
-            <span>{t("nav.footerBeta")}</span>
+            <span>{t("nav.footerBeta", { version: s.app_version || "" })}</span>
           </footer>
         </main>
       </div>

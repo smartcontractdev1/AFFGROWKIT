@@ -429,6 +429,28 @@ export function Settings({ s, run, busy, go }: ScreenProps) {
         </Field>
       </section>
       <section className="panel">
+        <h2>{t("telemetry.settingsTitle")}</h2>
+        <p className="help">{t("telemetry.settingsBody")}</p>
+        <div className="actions">
+          <button
+            type="button"
+            className={s.telemetry_consent === "yes" ? "" : "secondary"}
+            disabled={busy}
+            onClick={() => run("telemetry_consent", { value: "yes" })}
+          >
+            {t("telemetry.yes")}
+          </button>
+          <button
+            type="button"
+            className={s.telemetry_consent === "no" ? "" : "secondary"}
+            disabled={busy}
+            onClick={() => run("telemetry_consent", { value: "no" })}
+          >
+            {t("telemetry.no")}
+          </button>
+        </div>
+      </section>
+      <section className="panel">
         <p className="eyebrow">{t("settings.account")}</p>
         <h2>{s.plan.code === "pro" ? t("settings.pro") : t("settings.free")}</h2>
         <p>
