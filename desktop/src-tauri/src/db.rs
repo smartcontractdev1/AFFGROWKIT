@@ -45,40 +45,10 @@ impl Db {
         Ok(())
     }
     pub fn projects(&self) -> Result<Vec<Project>> {
-        let mut q = self.conn.prepare(
-            "SELECT id,name,program_url,network,commission_notes FROM projects ORDER BY name",
-        )?;
-        let rows = q.query_map([], |r| {
-            Ok(Project {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                program_url: r.get(2)?,
-                network: r.get(3)?,
-                commission_notes: r.get(4)?,
-            })
-        })?;
-        Ok(rows.collect::<std::result::Result<_, _>>()?)
+        crate::program_store::legacy_projects(&self.conn)
     }
     pub fn save_project(&self, p: &Value) -> Result<()> {
-        let name = p["name"].as_str().unwrap_or("").trim();
-        let url = p["program_url"].as_str().unwrap_or("").trim();
-        if name.is_empty() || name.chars().count() > 150 {
-            return Err(AppError::invalid(
-                "Project name must contain 1–150 characters.",
-            ));
-        }
-        if !url.is_empty() {
-            let u = reqwest::Url::parse(url)
-                .map_err(|_| AppError::invalid("Enter a valid program URL."))?;
-            if !matches!(u.scheme(), "http" | "https")
-                || !u.username().is_empty()
-                || u.password().is_some()
-            {
-                return Err(AppError::invalid("Program URL must use HTTP or HTTPS."));
-            }
-        }
-        self.conn.execute("INSERT INTO projects(id,name,program_url,network,commission_notes) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,program_url=excluded.program_url,network=excluded.network,commission_notes=excluded.commission_notes",params![p["id"].as_i64(),name,url,p["network"].as_str().unwrap_or(""),p["commission_notes"].as_str().unwrap_or("")])?;
-        Ok(())
+        crate::program_store::save_legacy(&self.conn, p)
     }
     pub fn campaign(&self, customer: &str, id: &str) -> Result<Campaign> {
         let raw: String = self
@@ -185,7 +155,7 @@ impl Db {
     pub fn export(&self) -> Result<Value> {
         let mut data = json!({"schema_version":1,"exported_at":chrono::Utc::now().to_rfc3339()});
         for table in [
-            "projects",
+            "programs",
             "campaigns",
             "campaign_daily_metrics",
             "commissions",

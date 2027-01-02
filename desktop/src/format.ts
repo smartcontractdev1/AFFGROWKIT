@@ -18,6 +18,15 @@ export const integer = (
   locale: UiLocale = "en",
 ) =>
   value == null ? "-" : new Intl.NumberFormat(intlLocale(locale)).format(value);
+export const decimal = (
+  value: number | null | undefined,
+  locale: UiLocale = "en",
+) =>
+  value == null || Number.isNaN(value)
+    ? "-"
+    : new Intl.NumberFormat(intlLocale(locale), {
+        maximumFractionDigits: 2,
+      }).format(value);
 export const campaignProfit = (
   cost: number | null,
   commission: number | null,
