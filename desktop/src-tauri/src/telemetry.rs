@@ -34,11 +34,14 @@ const COMMANDS: &[&str] = &[
     "campaign_budget",
     "campaign_report",
     "campaign_status",
+    "change_program_status",
     "commission_add",
     "commission_delete",
     "create_campaign",
+    "create_program",
     "create_search_campaign",
     "csv_inspect",
+    "delete_program",
     "delete_project",
     "desktop_begin",
     "desktop_cancel",
@@ -46,6 +49,7 @@ const COMMANDS: &[&str] = &[
     "disconnect",
     "export",
     "gateway",
+    "get_program",
     "get_setting",
     "google_begin",
     "google_cancel",
@@ -56,6 +60,7 @@ const COMMANDS: &[&str] = &[
     "keyword_metrics",
     "link_brake",
     "list_accounts",
+    "list_programs",
     "logout",
     "mock_scenario",
     "panic",
@@ -71,6 +76,7 @@ const COMMANDS: &[&str] = &[
     "sync",
     "telemetry_consent",
     "ui",
+    "update_program",
 ];
 
 const KEEP_DAYS: i64 = 30;
@@ -352,7 +358,7 @@ mod tests {
         let (db, _) = consented_db(temp.path());
         db.conn
             .execute(
-                "INSERT INTO projects(id,name,program_url,network,commission_notes) VALUES(1,'hidden@example.test','https://shop.test/secret-path','net','customer 1001 do not send this message')",
+                "INSERT INTO programs(id,project_name,website_url,platform,notes,status) VALUES(1,'hidden@example.test','https://shop.test/secret-path','net','customer 1001 do not send this message','DRAFT')",
                 [],
             )
             .unwrap();

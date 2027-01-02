@@ -636,15 +636,23 @@ impl Service {
                 self.db()?.save_project(&p)?;
                 self.snapshot()
             }
-            "delete_project" => {
-                self.db()?.conn.execute(
-                    "DELETE FROM projects WHERE id=?",
-                    [p["id"]
-                        .as_i64()
-                        .ok_or_else(|| AppError::invalid("Select a project."))?],
-                )?;
+            "delete_project" | "delete_program" => {
+                let id = p["id"]
+                    .as_i64()
+                    .ok_or_else(|| AppError::invalid("Select a program."))?;
+                crate::program_store::delete_program(&self.db()?.conn, id)?;
                 self.snapshot()
             }
+            "list_programs" => crate::program_store::list_programs(&self.db()?.conn, &p),
+            "get_program" => {
+                let id = p["id"]
+                    .as_i64()
+                    .ok_or_else(|| AppError::invalid("Select a program."))?;
+                crate::program_store::get_program(&self.db()?.conn, id)
+            }
+            "create_program" => crate::program_store::create_program(&self.db()?.conn, &p),
+            "update_program" => crate::program_store::update_program(&self.db()?.conn, &p),
+            "change_program_status" => crate::program_store::change_status(&self.db()?.conn, &p),
             "link_brake" => {
                 let a = self.account()?;
                 let id = field(&p, "campaign_id")?;
@@ -665,7 +673,20 @@ impl Service {
                         db.update_campaign(&a.customer_id, &c)?;
                     }
                 }
+                let previous: Option<i64> = db.conn.query_row(
+                    "SELECT project_id FROM campaigns WHERE customer_id=? AND campaign_id=?",
+                    rusqlite::params![a.customer_id, id],
+                    |row| row.get(0),
+                )?;
                 db.set_link_brake(&a.customer_id, id, project, on)?;
+                if let Some(previous) = previous {
+                    crate::program_store::refresh_program(&db.conn, previous)?;
+                }
+                if let Some(project) = project {
+                    if Some(project) != previous {
+                        crate::program_store::refresh_program(&db.conn, project)?;
+                    }
+                }
                 self.snapshot()
             }
             "campaign_status" | "campaign_budget" => {
@@ -772,6 +793,7 @@ impl Service {
                     daily: vec![],
                 };
                 db.conn.execute("INSERT INTO campaigns(customer_id,campaign_id,project_id,report_json,brake_on) VALUES(?,?,?,?,1)",rusqlite::params![a.customer_id,id,project,serde_json::to_string(&c)?])?;
+                crate::program_store::refresh_program(&db.conn, project)?;
                 Ok(json!({"campaign_id":id,"status":"PAUSED"}))
             }
             "commission_add" => {
@@ -1041,6 +1063,7 @@ impl Service {
         }
         let mut db = self.db()?;
         db.save_report(&a.customer_id, &report, days)?;
+        crate::program_store::refresh_linked(&db.conn)?;
         db.set(&format!("period_end:{}", a.customer_id), &today.to_string())?;
         for mut c in report.campaigns {
             let on: bool = db.conn.query_row(
@@ -1120,7 +1143,7 @@ impl Service {
             .map_err(|_| AppError::local())?;
         archive.write_all(&bytes)?;
         for table in [
-            "projects",
+            "programs",
             "campaigns",
             "campaign_daily_metrics",
             "commissions",
@@ -1390,7 +1413,7 @@ mod tests {
                 .unwrap();
         assert_eq!(zip.len(), 8);
         let mut text = String::new();
-        std::io::Read::read_to_string(&mut zip.by_name("projects.csv").unwrap(), &mut text)
+        std::io::Read::read_to_string(&mut zip.by_name("programs.csv").unwrap(), &mut text)
             .unwrap();
         assert!(text.contains("'=UNTRUSTED()"));
     }

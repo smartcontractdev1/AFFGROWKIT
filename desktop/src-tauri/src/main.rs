@@ -3,6 +3,8 @@ mod db;
 mod domain;
 mod gateway;
 mod migrations;
+mod program_store;
+mod programs;
 mod service;
 mod telemetry;
 mod updater;

@@ -95,6 +95,8 @@ Shipped databases use `PRAGMA user_version`. The runner is `src-tauri/src/migrat
 
 Before each step the runner copies the database to `<file>.before-v<N>.db` beside it and keeps the three newest copies. The step and `PRAGMA user_version` commit in one transaction. `schema_migrations` records `version`, `name`, `applied_at` and `app_version` once that table exists (created by `002_app_meta.sql`). A failed step rolls back, leaves the previous file in place, keeps the backup, and returns `database_migration`. The app does not open that workspace on a half-applied schema. A `user_version` above the last step returns `database_version`.
 
+`004_programs.sql` renames `projects` to `programs` and keeps `campaigns.project_id`. Status rules, the lock, and who fills each field are in `docs/programs.md`. The Projects screen lists and edits programs. Profit and the per-order commission stay blank until a later release. Export writes `programs.csv`.
+
 ## Releasing an update
 
 The public minisign key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). The private key stays with the tech lead and is never committed. Plugin crates are pinned to `tauri-plugin-updater` 2.12.0 and `tauri-plugin-process` 2.3.1 because newer releases need Rust newer than 1.85.

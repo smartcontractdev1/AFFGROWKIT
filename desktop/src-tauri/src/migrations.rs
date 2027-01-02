@@ -25,6 +25,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "003_telemetry",
         sql: include_str!("../migrations/003_telemetry.sql"),
     },
+    Migration {
+        version: 4,
+        name: "004_programs",
+        sql: include_str!("../migrations/004_programs.sql"),
+    },
 ];
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -243,18 +248,26 @@ mod tests {
             .unwrap()
             .collect::<std::result::Result<_, _>>()
             .unwrap();
-        assert_eq!(names, vec!["001_initial", "002_app_meta", "003_telemetry"]);
+        assert_eq!(
+            names,
+            vec![
+                "001_initial",
+                "002_app_meta",
+                "003_telemetry",
+                "004_programs"
+            ]
+        );
         let backups = backup_names(temp.path(), "fresh.sqlite3");
         drop(db);
         let db = crate::db::Db::open(&path).unwrap();
-        assert_eq!(user_version(&db.conn), 3);
+        assert_eq!(user_version(&db.conn), 4);
         let rows: i64 = db
             .conn
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(rows, 3);
+        assert_eq!(rows, 4);
         drop(db);
         assert_eq!(backup_names(temp.path(), "fresh.sqlite3"), backups);
     }
@@ -280,12 +293,21 @@ mod tests {
             .unwrap();
         }
         let db = crate::db::Db::open(&path).unwrap();
-        assert_eq!(user_version(&db.conn), 3);
+        assert_eq!(user_version(&db.conn), 4);
         let name: String = db
             .conn
-            .query_row("SELECT name FROM projects WHERE id=1", [], |row| row.get(0))
+            .query_row("SELECT project_name FROM programs WHERE id=1", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(name, "Sample");
+        let domain: String = db
+            .conn
+            .query_row("SELECT domain FROM programs WHERE id=1", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(domain, "example.test");
         assert_eq!(db.setting("brake_days", "").unwrap(), "3");
         let recorded: String = db
             .conn
@@ -298,7 +320,80 @@ mod tests {
         assert_eq!(recorded, "002_app_meta");
         assert!(path.with_file_name("legacy.sqlite3.before-v2.db").exists());
         assert!(path.with_file_name("legacy.sqlite3.before-v3.db").exists());
+        assert!(path.with_file_name("legacy.sqlite3.before-v4.db").exists());
         assert!(!path.with_file_name("legacy.sqlite3.before-v1.db").exists());
+    }
+
+    #[test]
+    fn version_3_database_keeps_the_program_and_its_campaign_links() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("lead.sqlite3");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(include_str!("../migrations/001_initial.sql"))
+                .unwrap();
+            conn.execute_batch(include_str!("../migrations/002_app_meta.sql"))
+                .unwrap();
+            conn.execute_batch(include_str!("../migrations/003_telemetry.sql"))
+                .unwrap();
+            conn.execute_batch("PRAGMA user_version=3;").unwrap();
+            conn.execute(
+                "INSERT INTO projects(id,name,program_url,network,commission_notes) VALUES(7,'Lead shop','https://www.Lead.example/ref','Impact','pays net 30')",
+                [],
+            )
+            .unwrap();
+            for index in 0..242 {
+                conn.execute(
+                    "INSERT INTO campaigns(customer_id,campaign_id,project_id,report_json,brake_on) VALUES('100',?,?, '{\"status\":\"PAUSED\"}',0)",
+                    rusqlite::params![format!("c{index}"), 7],
+                )
+                .unwrap();
+            }
+        }
+        let db = crate::db::Db::open(&path).unwrap();
+        assert_eq!(user_version(&db.conn), 4);
+        let row: (String, String, String, String) = db
+            .conn
+            .query_row(
+                "SELECT project_name, domain, platform, notes FROM programs WHERE id=7",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            row,
+            (
+                "Lead shop".into(),
+                "lead.example".into(),
+                "Impact".into(),
+                "pays net 30".into()
+            )
+        );
+        let status: String = db
+            .conn
+            .query_row("SELECT status FROM programs WHERE id=7", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(status, "CAMPAIGNING");
+        let linked: i64 = db
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM campaigns WHERE project_id=7",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(linked, 242);
+        let projects: i64 = db
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='projects'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(projects, 0);
     }
 
     #[test]

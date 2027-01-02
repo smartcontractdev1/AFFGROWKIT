@@ -1263,6 +1263,38 @@ dialog dd {
 dialog[open] {
   display: block;
 }
+.program-dialog {
+  width: min(960px, 94vw);
+  max-height: 86vh;
+  overflow: auto;
+}
+.program-tabs,
+.status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.program-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.program-row {
+  cursor: pointer;
+}
+.program-row small {
+  display: block;
+  color: var(--color-muted);
+}
+.lock-note {
+  color: var(--color-pause);
+}
+@media (max-width: 800px) {
+  .program-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .auth-layout {
   min-height: 100vh;
   display: grid;

@@ -1,166 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { Project, ScreenProps } from "./types";
-import { Confirm, Empty, Field, Icon, Skeleton } from "./ui";
+import type { ScreenProps } from "./types";
+import { Empty, Field, Icon, Skeleton } from "./ui";
 import { integer, money } from "./format";
 import { validateDraft, type Draft } from "./wizard";
 import { useT, type Key } from "./i18n";
 
-export function Projects({ s, run, busy, go }: ScreenProps) {
-  const [edit, setEdit] = useState<Partial<Project>>({}),
-    [show, setShow] = useState(false),
-    [deleting, setDeleting] = useState<Project | null>(null);
-  const { t } = useT();
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    if (await run("save_project", edit)) {
-      setShow(false);
-      setEdit({});
-    }
-  }
-  return (
-    <>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">{t("projects.eyebrow")}</p>
-          <h1>{t("projects.title")}</h1>
-          <p>{t("projects.intro")}</p>
-        </div>
-        <button
-          onClick={() => {
-            setEdit({});
-            setShow(true);
-          }}
-        >
-          <Icon name="plus" />
-          {t("projects.new")}
-        </button>
-      </div>
-      {show && (
-        <form className="panel form-panel" onSubmit={save}>
-          <div className="panel-heading">
-            <h2>{edit.id ? t("projects.edit") : t("projects.new")}</h2>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setShow(false)}
-            >
-              {t("common.cancel")}
-            </button>
-          </div>
-          <div className="form-grid">
-            <Field label={t("projects.name")}>
-              <input
-                autoFocus
-                required
-                maxLength={150}
-                value={edit.name || ""}
-                onChange={(e) => setEdit({ ...edit, name: e.target.value })}
-              />
-            </Field>
-            <Field label={t("projects.url")}>
-              <input
-                type="url"
-                placeholder={t("projects.urlPlaceholder")}
-                value={edit.program_url || ""}
-                onChange={(e) =>
-                  setEdit({ ...edit, program_url: e.target.value })
-                }
-              />
-            </Field>
-            <Field label={t("projects.network")}>
-              <input
-                value={edit.network || ""}
-                onChange={(e) => setEdit({ ...edit, network: e.target.value })}
-              />
-            </Field>
-            <Field label={t("projects.notes")}>
-              <textarea
-                rows={2}
-                value={edit.commission_notes || ""}
-                onChange={(e) =>
-                  setEdit({ ...edit, commission_notes: e.target.value })
-                }
-              />
-            </Field>
-          </div>
-          <button disabled={busy}>{t("projects.save")}</button>
-        </form>
-      )}
-      {s.projects.length === 0 ? (
-        <Empty
-          title={t("projects.emptyTitle")}
-          action={
-            <button onClick={() => setShow(true)}>{t("projects.emptyAction")}</button>
-          }
-        >
-          {t("projects.emptyBody")}
-        </Empty>
-      ) : (
-        <div className="project-grid">
-          {s.projects.map((p) => (
-            <article className="panel project-card" key={p.id}>
-              <div className="project-icon">
-                <Icon name="grid" />
-              </div>
-              <h2>{p.name}</h2>
-              <p className="muted">{p.network || t("projects.noNetwork")}</p>
-              <p className="project-url">{p.program_url || t("projects.noUrl")}</p>
-              <p>{p.commission_notes || t("projects.noNotes")}</p>
-              <div className="linked-campaigns">
-                <strong>{t("projects.linked")}</strong>
-                {s.campaigns
-                  .filter((c) => c.project_id === p.id)
-                  .map((c) => (
-                    <span key={c.campaign_id}>{c.name}</span>
-                  ))}
-                {!s.campaigns.some((c) => c.project_id === p.id) && (
-                  <span className="muted">{t("projects.noneLinked")}</span>
-                )}
-              </div>
-              <div className="actions">
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    setEdit(p);
-                    setShow(true);
-                  }}
-                >
-                  {t("projects.editAction")}
-                </button>
-                <button
-                  className="text-button"
-                  onClick={() => go("Create campaign")}
-                >
-                  {t("projects.create")}
-                </button>
-                <button
-                  className="icon-button loss"
-                  aria-label={t("projects.deleteLabel", { name: p.name })}
-                  onClick={() => setDeleting(p)}
-                >
-                  ×
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-      {deleting && (
-        <Confirm
-          title={t("projects.deleteTitle")}
-          danger
-          onCancel={() => setDeleting(null)}
-          onConfirm={async () => {
-            await run("delete_project", { id: deleting.id });
-            setDeleting(null);
-          }}
-        >
-          <p>{t("projects.deleteBody", { name: deleting.name })}</p>
-        </Confirm>
-      )}
-    </>
-  );
-}
 type Keyword = {
   text: string;
   avg_monthly_searches: number | null;
@@ -263,7 +107,7 @@ export function Keywords({ s, run, busy, go }: ScreenProps) {
               <div className="panel-heading">
                 <h2>{t("keywords.results")}</h2>
                 <span className="muted">
-                  {country} · {language} · {currency}
+                  {country} Â· {language} Â· {currency}
                 </span>
               </div>
               <div className="table-scroll">
@@ -416,7 +260,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                   patch({ [key]: d[key].filter((_, n) => n !== i) })
                 }
               >
-                ×
+                Ã—
               </button>
             )}
           </div>
@@ -622,7 +466,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
                       patch({ keywords: d.keywords.filter((_, n) => n !== i) })
                     }
                   >
-                    ×
+                    Ã—
                   </button>
                 )}
               </div>
@@ -658,7 +502,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
           <dl>
             <dt>{t("wizard.account")}</dt>
             <dd>
-              {s.selection.name} · {s.selection.customer_id}
+              {s.selection.name} Â· {s.selection.customer_id}
             </dd>
             <dt>{t("wizard.projectLabel")}</dt>
             <dd>
@@ -670,7 +514,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
             </dd>
             <dt>{t("wizard.targeting")}</dt>
             <dd>
-              {d.country_code} · {d.language}
+              {d.country_code} Â· {d.language}
             </dd>
             <dt>{t("wizard.keywords")}</dt>
             <dd>
@@ -681,7 +525,7 @@ export function CreateCampaign({ s, run, busy, go }: ScreenProps) {
             <dt>{t("wizard.headlinesTitle")}</dt>
             <dd>{d.headlines.join(" | ")}</dd>
             <dt>{t("wizard.descriptionsTitle")}</dt>
-            <dd>{d.descriptions.join(" · ")}</dd>
+            <dd>{d.descriptions.join(" Â· ")}</dd>
             <dt>{t("wizard.status")}</dt>
             <dd>{t("wizard.paused")}</dd>
             <dt>{t("wizard.brake")}</dt>
