@@ -39,7 +39,8 @@ you may READ that repo to copy code, never edit it, never import from it.
 ## MVP v1 features
 
 1. App account, created on the web app (Google sign-in or email + password). Desktop signs in through the browser.
-   Plan `free` / `pro` set by the owner; Ads features need `pro` (phase A, 26/12/2026).
+   Plan `free` / `pro` set by the owner. Early access (02/01/2027): Ads open to every plan
+   (`gateway/gateway/entitlements.py` `FREE_FEATURES`); tighten later by removing a feature there.
 2. Connect Google Ads (browser consent) → pick account (incl. manager/MCC child) → Disconnect (revokes).
 3. Campaign list with last-30-day cost, clicks, impressions, avg CPC; sync on open and on click.
 4. Keyword CPC lookup (Keyword Planner: volume, low/high bid) for a country.

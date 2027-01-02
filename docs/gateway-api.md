@@ -71,7 +71,7 @@ purged after expiry.
 
 - Column `plan` (`free` default, `pro`) and `plan_expires_at` (nullable, UTC). A `pro` plan past `plan_expires_at`
   counts as `free`.
-- Entitlements are computed in one module from the plan. Phase A table: `free` → `{ads: false}`, `pro` → `{ads: true}`.
+- Entitlements are computed in one module from the plan. Phase A table was `free` → `{ads: false}`, `pro` → `{ads: true}`. Early access (02/01/2027): `free` → `{ads: true}` too (`FREE_FEATURES`); the 403 gate stays for later.
 - `ads: false` → `POST /v1/google/connect/begin` and every `POST /v1/ads/<command>` return 403 `plan_required`
   `{feature: "ads"}`. `connect/claim` and `disconnect` stay allowed (so a user can always revoke).
 - Admin CLI: `plan <email>` prints plan; `plan <email> pro [YYYY-MM-DD]`; `plan <email> free`.

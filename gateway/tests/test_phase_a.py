@@ -273,7 +273,22 @@ def test_desktop_handoff_approve_deny_expiry_and_wrong_secret(world, tmp_path):
     assert blocked.json()["error"]["code"] == "quota_exceeded"
 
 
+def test_free_plan_has_ads_in_early_access(world, monkeypatch):
+    monkeypatch.setattr("gateway.admin.load_settings", lambda: world.settings)
+    created = register(world, "early@example.com")
+    token = created["session_token"]
+    headers = {**auth(token), "X-Google-Refresh-Token": "refresh-SHOULD-NOT-LOG-9f3a"}
+    assert main(["plan", "early@example.com", "free"]) == 0
+    me = world.client.get("/v1/me", headers=auth(token)).json()
+    assert me["plan"]["code"] == "free"
+    assert me["entitlements"] == {"ads": True}
+    assert world.client.post("/v1/ads/list_accounts", headers=headers, json={}).status_code == 200
+    assert world.client.post("/v1/google/connect/begin", headers=auth(token)).status_code == 200
+
+
 def test_plans_gate_ads_and_connect_begin(world, monkeypatch, capsys):
+    """The gate still works when a feature is taken out of the free plan."""
+    monkeypatch.setattr("gateway.entitlements.FREE_FEATURES", frozenset())
     monkeypatch.setattr("gateway.admin.load_settings", lambda: world.settings)
     created = register(world)
     email = created["user"]["email"]

@@ -271,7 +271,7 @@ function PlanCard({ me, upgrade }: { me: Me; upgrade: () => void }) {
         <h2>
           {me.plan.code === "pro" ? "Pro" : "Free"}{" "}
           <span className="badge">
-            {me.plan.code === "pro"
+            {me.entitlements.ads
               ? "ADS TOOLS INCLUDED"
               : "YOUR WORKSPACE STARTS HERE"}
           </span>
