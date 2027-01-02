@@ -55,10 +55,10 @@ Settings includes the plan/expiry, brake defaults, gateway, Google revocation, l
 ## Security and storage
 
 - Every gateway request runs in Rust/reqwest on worker threads. Webview code receives only allowlisted public DTOs, never the session or Google refresh token. OAuth handles, desktop handles and polling secrets remain in Rust; only the matching code, lifetime and interval cross IPC. Browser hand-off URLs are checked against the expected web origin, `/desktop` path and exact handle before opening.
-- Session and refresh tokens use `keyring` with Windows Credential Manager. A credential-store failure is an error, with no file/SQLite/localStorage fallback. The desktop has no password auth/delete command or password fields. Rust does not log requests, tokens or data; gateway error bodies are replaced with fixed safe messages and codes.
+- Session and refresh tokens use `keyring` with Windows Credential Manager. A credential-store failure is an error, with no file/SQLite/localStorage fallback. The desktop has no password auth/delete command or password fields. Rust does not log requests, tokens or Google Ads data. Gateway error bodies are replaced with fixed safe messages and codes. A failed update check appends a short line to `updater.log` and drops text that looks like a key or password.
 - HTTP redirects are disabled, response sizes/timeouts are bounded, and the browser consent URL is restricted to Google's HTTPS account host and the exact `adwords` scope. No OAuth client secret is shipped.
-- The webview CSP allows local assets/IPC, with loopback Vite/WebSocket access only in development. No external fonts, scripts, HTTP or filesystem plugins. Tauri opener 2.5.3 is pinned for Rust 1.85; it is called only from Rust with validated URLs, with no new webview opener permissions. CSV reading is limited to files the user selects; export uses a native folder picker.
-- App data is under `%APPDATA%/com.affgrowkit.desktop/`. `config.json` contains the gateway, last user identity and its gateway/mode scope hash only. Each gateway/mode/user has a separate `workspace-<hash>-<hash>.sqlite3` database (and SQLite WAL/SHM files). It contains seven tables: projects, campaigns, campaign_daily_metrics, commissions, google_selection, settings, sync_runs. Versioned migrations live in `src-tauri/migrations/`; a newer unknown schema is rejected.
+- The webview CSP allows local assets/IPC, with loopback Vite/WebSocket access only in development. No external fonts, scripts, HTTP or filesystem plugins. The updater requests `https://affgrowkit.com/updates/latest.json` from Rust (`tauri-plugin-updater`), not from the webview, so `connect-src` is unchanged. Tauri opener 2.5.3 is pinned for Rust 1.85; it is called only from Rust with validated URLs, with no new webview opener permissions. CSV reading is limited to files the user selects; export uses a native folder picker. Updater and process plugins are registered for Rust only. The webview capability stays `core:default`, so the page cannot call updater or process commands itself. `install_update` runs only after the user clicks Update.
+- App data is under `%APPDATA%/com.affgrowkit.desktop/`. `config.json` contains the gateway, last user identity and its gateway/mode scope hash only. Each gateway/mode/user has a separate `workspace-<hash>-<hash>.sqlite3` database (and SQLite WAL/SHM files). It contains eight tables: projects, campaigns, campaign_daily_metrics, commissions, google_selection, settings, sync_runs, schema_migrations. Versioned migrations live in `src-tauri/migrations/`; a newer unknown schema is rejected. NSIS `currentUser` installs do not delete this folder, so an update keeps the local database. User export still writes the seven workspace tables and skips `schema_migrations`.
 - Account deletion is web-only. Removing local data does not call DELETE `/v1/me`, and does not delete other user/gateway workspaces.
 
 The fixed contract is `../docs/gateway-api.md`; it was not changed. No contract conflicts were found. [Tauri command reference](https://v2.tauri.app/develop/calling-rust/) describes the IPC pattern used here.
@@ -79,8 +79,42 @@ Pop-Location
 npm run tauri build
 ```
 
-Run `. ./scripts/msvc.ps1` first if the shell lacks the compiler environment. Run Cargo from `src-tauri/` so its Rust-version resolver configuration is applied. `cargo test` covers migrations, workspace/account isolation, missing vs zero profit, monotonic brakes, CSV parsing and atomic import, paused creation/restoration, OAuth IPC secrecy/denial/expiry, desktop hand-off cancellation/denial/expiry/URL binding/secrecy, Free command guards, account DTO allowlisting, export escaping/no credentials, offline/quota/revocation/local removal, and loopback HTTP header/error handling. Vitest also covers browser sign-in polling/cancel/expiry and Free navigation retaining local tools.
+Run `. ./scripts/msvc.ps1` first if the shell lacks the compiler environment. Run Cargo from `src-tauri/` so its Rust-version resolver configuration is applied. `cargo test` covers migrations (empty database, 0.1.1 upgrade with rows kept, failed step rollback and backup, newer database rejected, second open is a no-op, three backup files kept), workspace/account isolation, missing vs zero profit, monotonic brakes, CSV parsing and atomic import, paused creation/restoration, OAuth IPC secrecy/denial/expiry, desktop hand-off cancellation/denial/expiry/URL binding/secrecy, Free command guards, account DTO allowlisting, export escaping/no credentials, offline/quota/revocation/local removal, and loopback HTTP header/error handling. Vitest also covers browser sign-in polling/cancel/expiry, Free navigation retaining local tools, the update banner, and the release manifest.
 
-NSIS output: `src-tauri/target/release/bundle/nsis/AffGrowKit_0.1.1_x64-setup.exe`. The standalone app is `src-tauri/target/release/affgrowkit.exe`. Both are build output and git-ignored. The installer is not code-signed; installing/uninstalling it and exercising the real gateway/Google consent/Google Ads remain release checks. No installer is deployed or installed by this task.
+## Database upgrades
+
+Shipped databases use `PRAGMA user_version`. The runner is `src-tauri/src/migrations.rs`. Each step is one file `src-tauri/migrations/NNN_name.sql` plus one `MIGRATIONS` entry, in order, with `version` equal to `NNN`. Do not edit older SQL files or the runner when adding a step.
+
+Before each step the runner copies the database to `<file>.before-v<N>.db` beside it and keeps the three newest copies. The step and `PRAGMA user_version` commit in one transaction. `schema_migrations` records `version`, `name`, `applied_at` and `app_version` once that table exists (created by `002_app_meta.sql`). A failed step rolls back, leaves the previous file in place, keeps the backup, and returns `database_migration`. The app does not open that workspace on a half-applied schema. A `user_version` above the last step returns `database_version`.
+
+## Releasing an update
+
+The public minisign key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). The private key stays with the tech lead and is never committed. Plugin crates are pinned to `tauri-plugin-updater` 2.12.0 and `tauri-plugin-process` 2.3.1 because newer releases need Rust newer than 1.85.
+
+On open, and every 6 hours after that, Rust checks `https://affgrowkit.com/updates/latest.json`. A newer version shows the banner in `src/update-banner.tsx`. Update downloads, installs and restarts. Later hides the banner until the next check. A failed check is written to `updater.log` and does not show a dialog. Windows `download_and_install` exits into the NSIS installer, which relaunches the app (`restart_after_install` defaults to true). `app.restart()` from `tauri-plugin-process` runs when install returns.
+
+Signed build, from `desktop/` after `. ./scripts/msvc.ps1` when the shell has no MSVC environment:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY_PATH = 'C:\path\to\affgrowkit.key'
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''   # only when the key has a password
+npm run tauri build
+node scripts/release-manifest.mjs --notes "What changed"
+```
+
+`scripts/tauri.mjs` reads the key file into `TAURI_SIGNING_PRIVATE_KEY` for the Tauri CLI process and does not print it. `scripts/release-manifest.mjs` reads only the generated `.sig` beside `src-tauri/target/release/bundle/nsis/AffGrowKit_<version>_x64-setup.exe`. It writes `website/updates/latest.json` and copies the installer to `website/download/AffGrowKit_<version>_x64-setup.exe`. Commit those website files; the tech lead deploys Vercel. The manifest URL is `https://affgrowkit.com/download/AffGrowKit_<version>_x64-setup.exe`.
+
+A local installer without the private key:
+
+```powershell
+$env:AFFGROWKIT_SKIP_UPDATER_SIGN = '1'
+npm run tauri build
+```
+
+That build sets `createUpdaterArtifacts` to false for that run, so no `.sig` is produced and `release-manifest.mjs` will refuse to publish it.
+
+The 0.1.1 build already shipped has no updater. Those installs must be replaced by hand once. Later versions update from the banner. Installing or uninstalling the signed package, and a real 0.1.1 to current update, stay release checks.
+
+NSIS output: `src-tauri/target/release/bundle/nsis/AffGrowKit_<version>_x64-setup.exe`. The standalone app is `src-tauri/target/release/affgrowkit.exe`. Both are build output and git-ignored. No installer is deployed by a development task.
 
 Native mock walkthrough evidence (outside Git) is recorded in the task report, including sign-in, Google connection/MCC accounts, campaigns/detail, projects, keywords, CSV preview, all campaign-wizard stages, PAUSED result, settings/export and offline cache. Screenshots use fake local data only.
