@@ -12,19 +12,7 @@ impl Db {
         conn.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;",
         )?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 1 {
-            return Err(AppError::new(
-                "database_version",
-                "This workspace was created by a newer AffGrowKit version.",
-            ));
-        }
-        if version < 1 {
-            let tx = conn.transaction()?;
-            tx.execute_batch(include_str!("../migrations/001_initial.sql"))?;
-            tx.execute_batch("PRAGMA user_version=1;")?;
-            tx.commit()?;
-        }
+        crate::migrations::migrate(&mut conn, path)?;
         Ok(Self { conn })
     }
     pub fn setting(&self, key: &str, default: &str) -> Result<String> {
@@ -246,7 +234,7 @@ mod tests {
         let db = Db::open(&p).unwrap();
         assert_eq!(db.setting("brake_days", "").unwrap(), "3");
         let count:i64=db.conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",[],|r|r.get(0)).unwrap();
-        assert_eq!(count, 7);
+        assert_eq!(count, 8);
     }
     #[test]
     fn import_is_atomic_and_profit_tracks_recorded_zero() {

@@ -5,6 +5,7 @@ import { Auth, Connect, AdsLocked } from "./screens-account";
 import { Campaigns, CampaignDetail } from "./screens-campaigns";
 import { Projects, Keywords, CreateCampaign } from "./screens-tools";
 import { Commissions, Settings } from "./screens-data";
+import { UpdateBanner } from "./update-banner";
 const pages = [
   ["Campaigns", "chart"],
   ["Projects", "grid"],
@@ -99,6 +100,7 @@ export default function App() {
         </div>
       </aside>
       <div className="workspace">
+        <UpdateBanner />
         <header className="app-header">
           <div className="breadcrumb">
             My workspace <span>/</span>

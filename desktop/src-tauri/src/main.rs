@@ -2,7 +2,9 @@
 mod db;
 mod domain;
 mod gateway;
+mod migrations;
 mod service;
+mod updater;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
@@ -38,7 +40,10 @@ async fn execute(
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            updater::start(app.handle());
             let handle = app.handle().clone();
             let opener: service::BrowserOpener = Box::new(move |url| handle.opener().open_url(url, None::<&str>).map_err(|_| domain::AppError::new("browser_error", "Could not open your default browser. Check Windows default browser settings and try again.")));
             let service = service::Service::new(app.path().app_data_dir()?, opener).map_err(|_| {
@@ -47,7 +52,12 @@ fn main() {
             app.manage(Arc::new(Mutex::new(service)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![bootstrap, execute])
+        .invoke_handler(tauri::generate_handler![
+            bootstrap,
+            execute,
+            updater::update_offer,
+            updater::install_update
+        ])
         .run(tauri::generate_context!())
         .expect("Could not start AffGrowKit");
 }
